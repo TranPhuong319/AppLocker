@@ -87,7 +87,9 @@ def parse_commits(lines):
             
     return groups
 
-def generate_markdown(groups):
+REPO_COMMIT_URL = "https://github.com/TranPhuong319/AppLocker/commit/"
+
+def generate_markdown(groups, include_dividers=True):
     lines = []
     
     def add_section(header, key):
@@ -97,12 +99,12 @@ def generate_markdown(groups):
         
         lines.append(header)
         for commit_data in commits:
-            # (sha commit) **type(<scope>):** (<user-facing summary>)
             short_sha = commit_data["sha"][:7]
             scope_str = f"({commit_data['scope']})" if commit_data['scope'] else ""
-            lines.append(f"- {short_sha} **{commit_data['type']}{scope_str}:** {commit_data['summary']}")
+            commit_link = f"[{short_sha}]({REPO_COMMIT_URL}{commit_data['sha']})"
+            lines.append(f"- {commit_link} **{commit_data['type']}{scope_str}:** {commit_data['summary']}")
         
-        lines.append("\n---\n")
+        lines.append("\n---\n" if include_dividers else "")
 
     add_section("## **New Features**", "feat")
     add_section("## **Bug Fixes**", "fix")
@@ -110,51 +112,6 @@ def generate_markdown(groups):
     add_section("## **Performance Improvements**", "perf")
     
     return "\n".join(lines).strip()
-
-def generate_html(groups):
-    lines = []
-    repo_url = "https://github.com/TranPhuong319/AppLocker/commit/"
-    
-    def add_section(header_text, key):
-        commits = groups.get(key, [])
-        if not commits:
-            return
-        
-        # Determine header level. Markdown used ## and ###.
-        # Sparkle HTML usually uses h3 or strong.
-        # User prompt showed: ## **New Features** in Markdown.
-        # Original main.yml used <h3>The latest updates are:</h3>
-        # I will use <h3> for main headers to be consistent with Sparkle styles often used.
-        # For "UI Bug Fixes" (sub-header), I will use <h4> or just <b>
-        
-        # Mapping markdown styles to readable HTML
-        tag = "h3"
-        if "###" in header_text:
-            tag = "h4"
-        
-        clean_header = header_text.replace("#", "").replace("*", "").strip()
-        lines.append(f"<{tag}>{clean_header}</{tag}>")
-        lines.append("<ul>")
-        
-        for commit_data in commits:
-            short_sha = commit_data["sha"][:7]
-            scope_str = f"({commit_data['scope']})" if commit_data['scope'] else ""
-            
-            # Link
-            link = f'<a href="{repo_url}{commit_data["sha"]}"><tt>{short_sha}</tt></a>'
-            # **type(scope):**
-            bold_prefix = f"<b>{commit_data['type']}{scope_str}:</b>"
-            
-            lines.append(f"<li>{link} {bold_prefix} {commit_data['summary']}</li>")
-            
-        lines.append("</ul>")
-
-    add_section("## **New Features**", "feat")
-    add_section("## **Bug Fixes**", "fix")
-    add_section("### **UI Bug Fixes**", "fix_ui")
-    add_section("## **Performance Improvements**", "perf")
-    
-    return "\n".join(lines)
 
 def get_current_branch():
     branch = os.environ.get("GITHUB_REF_NAME")
@@ -221,10 +178,9 @@ def main():
     compare_link = f"{base_url}{link_from}...{link_to}"
     
     md_footer = f"\n\n**See more changes: [{display_from}...{display_to}]({compare_link})**"
-    html_footer = f'<p><b>See more changes: <a href="{compare_link}">{display_from}...{display_to}</a></b></p>'
 
     md_output = generate_markdown(groups)
-    html_output = generate_html(groups)
+    sparkle_md_output = generate_markdown(groups, include_dividers=False)
     
     print("Writing ReleaseNotes.md...")
     with open("ReleaseNotes.md", "a") as changelog:
@@ -238,13 +194,13 @@ def main():
             changelog.write("*No significant changes in this version.*\n")
         changelog.write(md_footer)
         
-    print("Writing changelog_body.html...")
-    with open("changelog_body.html", "w") as changelog:
+    print("Writing changelog_body.md...")
+    with open("changelog_body.md", "w") as changelog:
         if has_changes:
-            changelog.write(html_output)
+            changelog.write(sparkle_md_output)
         else:
-            changelog.write("<p><i>No significant changes in this version.</i></p>")
-        changelog.write(html_footer)
+            changelog.write("*No significant changes in this version.*")
+        changelog.write(md_footer)
 
 if __name__ == "__main__":
     main()
