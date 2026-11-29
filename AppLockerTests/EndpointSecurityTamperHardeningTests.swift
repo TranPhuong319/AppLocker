@@ -257,7 +257,9 @@ struct EndpointSecurityTamperHardeningTests {
         coordinator.dependencies.cancelAuth = {}
         coordinator.dependencies.refreshWatchdog = { _ in }
         coordinator.dependencies.processPendingApps = { _, _, _ in }
-        coordinator.dependencies.sleep = { _ in await Task.yield() }
+        coordinator.dependencies.sleep = {
+            if $0 < .seconds(1) { await Task.yield() } else { try await Task.sleep(for: $0) }
+        }
 
         let authStarted: CheckedContinuation<Bool, Error> = await withCheckedContinuation { startCont in
             coordinator.dependencies.authenticate = { _ in
@@ -271,9 +273,19 @@ struct EndpointSecurityTamperHardeningTests {
 
         coordinator.addPendingAuth(name: "AppB", path: "/Applications/AppB.app", cdhash: "h2", pid: 9002)
         #expect(coordinator.isUpgradingToBatch == true)
-        authStarted.resume(returning: true)
-        await Task.yield()
+
+        coordinator.dependencies.authenticate = { _ in false }
+        await withCheckedContinuation { decisionCont in
+            coordinator.dependencies.processPendingApps = { approved, _, _ in
+                if approved.contains(9001) {
+                    coordinator.dependencies.processPendingApps = { _, _, _ in }
+                    decisionCont.resume()
+                }
+            }
+            authStarted.resume(returning: true)
+        }
         #expect(coordinator.lastAuthTimestampsByPath["/Applications/AppA.app"] != nil)
+        coordinator.removePendingProcess(pid: 9002)
     }
 }
 
