@@ -179,7 +179,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             CHANNEL_TAG='sparkle:channel="beta"'
           fi
-          CHANGELOG="$(cat changelog_body.html)"
+          CHANGELOG="$(cat changelog_body.md)"
+          CHANGELOG="${CHANGELOG//]]>/]]]]><![CDATA[>}"
           PUBDATE="$(date +"%a, %d %b %Y %T %z")"
 
           cat <<EOF > ./Artifacts/appcast.xml
@@ -194,17 +195,9 @@ jobs:
                       <sparkle:shortVersionString>${VER}</sparkle:shortVersionString>
                       <sparkle:minimumSystemVersion>${MIN_OS}</sparkle:minimumSystemVersion>
                       ${CRITICAL_TAG}
-                      <description><![CDATA[
-                          <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Primer/19.4.0/primer.min.css">
-                          <meta charset="UTF-8">
-                          <style>
-                          @media (prefers-color-scheme: dark) { body { background:#0d1117; color:#c9d1d9; } a { color:#58a6ff; } }
-                          @media (prefers-color-scheme: light) { body { background:#ffffff; color:#24292f; } a { color:#0969da; } }
-                          </style>
-                          <div class="markdown-body">
-                          ${CHANGELOG}
-                          </div>
-                      ]]></description>
+                      <description sparkle:format="markdown"><![CDATA[
+          ${CHANGELOG}
+          ]]></description>
                       <enclosure url="${DMG_URL}" sparkle:version="${GITHUB_RUN_NUMBER}" sparkle:shortVersionString="${VER}" type="application/octet-stream" ${CHANNEL_TAG} ${SIGNED_ATTR}/>
                   </item>
               </channel>
