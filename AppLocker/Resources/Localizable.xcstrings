@@ -151,16 +151,6 @@
         }
       }
     },
-    "Active" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hoạt động"
-          }
-        }
-      }
-    },
     "Activity" : {
       "localizations" : {
         "vi" : {
@@ -577,36 +567,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tự động tải về bản cập nhật mới trong nền khi có sẵn."
-          }
-        }
-      }
-    },
-    "Background Agent Status" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trạng thái dịch vụ ngầm"
-          }
-        }
-      }
-    },
-    "Background Security Service" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dịch vụ bảo mật chạy nền"
-          }
-        }
-      }
-    },
-    "Background service ensuring apps remain protected even when the main window is closed." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tiến trình nền đảm bảo ứng dụng luôn được bảo vệ ngay cả khi cửa sổ chính đang đóng."
           }
         }
       }
@@ -1453,16 +1413,6 @@
         }
       }
     },
-    "Inactive" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không hoạt động"
-          }
-        }
-      }
-    },
     "Incoming Calls" : {
       "localizations" : {
         "vi" : {
@@ -1964,16 +1914,6 @@
         }
       }
     },
-    "Re-register launchctl agent service" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đăng ký lại dịch vụ agent qua launchctl"
-          }
-        }
-      }
-    },
     "Ready to Install" : {
       "localizations" : {
         "vi" : {
@@ -2050,16 +1990,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xoá ứng dụng không tồn tại"
-          }
-        }
-      }
-    },
-    "Repair Agent Service" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sửa chữa dịch vụ agent"
           }
         }
       }
@@ -2762,6 +2692,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bạn đang chuẩn bị gỡ cài đặt AppLocker. Việc làm này sẽ xoá tuỳ chọn khoá ứng dụng cho toàn bộ người dùng trên máy Mac này\n\nBạn có muốn tiếp tục không?"
+          }
+        }
+      }
+    },
+    "Allows AppLocker to start at login and reopen automatically when a locked app is launched." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép AppLocker tự khởi động khi đăng nhập và tự mở lại khi có ứng dụng bị khóa được khởi chạy."
+          }
+        }
+      }
+    },
+    "Enabled" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang bật"
+          }
+        }
+      }
+    },
+    "Off in Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã tắt trong Cài đặt"
+          }
+        }
+      }
+    },
+    "Open System Settings to allow AppLocker to run in the background" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Cài đặt Hệ thống để cho phép AppLocker chạy nền"
+          }
+        }
+      }
+    },
+    "Run in Background" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy nền cùng macOS"
+          }
+        }
+      }
+    },
+    "Startup & Background Service" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khởi động & Chạy nền"
+          }
+        }
+      }
+    },
+    "Enable in Login Items & Extensions." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật lại trong Mục đăng nhập & Phần mở rộng."
           }
         }
       }

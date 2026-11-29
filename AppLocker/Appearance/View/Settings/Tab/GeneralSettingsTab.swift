@@ -23,36 +23,16 @@ struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section(header: Text("Background Security Service")) {
+            Section(header: Text("Startup & Background Service")) {
                 HStack {
-                    Label(
-                        "Background Agent Status",
-                        systemImage: isAgentActive ? "shield.checkered" : "exclamationmark.shield"
-                    )
-                    Spacer()
-                    if isAgentActive {
-                        Text("Active")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.green)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(Color.green.opacity(0.15))
-                            )
-                    } else {
-                        Text("Inactive")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(.red)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                    .fill(Color.red.opacity(0.15))
-                            )
+                    Label {
+                        Text("Run in Background")
+                    } icon: {
+                        Image(systemName: isAgentActive ? "shield.checkered" : "exclamationmark.shield")
+                            .magicSymbolReplace()
                     }
+                    Spacer()
+                    statusBadge
                 }
 
                 #if DEBUG
@@ -60,13 +40,20 @@ struct GeneralSettingsTab: View {
                 #endif
 
                 if !isAgentActive {
-                    Button(action: repairAgentService, label: {
-                        Label("Repair Agent Service", systemImage: "wrench.and.screwdriver")
-                    })
-                    .help("Re-register launchctl agent service")
+                    HStack {
+                        Text("Enable in Login Items & Extensions.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        Spacer()
+                        Button(action: repairAgentService) {
+                            Label("Open System Settings", systemImage: "gearshape")
+                        }
+                        .controlSize(.small)
+                        .help("Open System Settings to allow AppLocker to run in the background")
+                    }
                 }
 
-                Text("Background service ensuring apps remain protected even when the main window is closed.")
+                Text("Allows AppLocker to start at login and reopen automatically when a locked app is launched.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -116,11 +103,31 @@ struct GeneralSettingsTab: View {
         .task {
             checkAgentStatus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willBecomeActiveNotification)) { _ in
+            checkAgentStatus()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .hotKeySettingsDidChange)) { _ in
             appListShortcut = HotKeyShortcut.currentAppList
             resumeProtectionShortcut = HotKeyShortcut.currentResumeProtection
             isCustomized = HotKeyShortcut.isCustomized
         }
+    }
+
+    private var statusBadge: some View {
+        let badgeColor: Color = isAgentActive ? .green : .orange
+        return Group {
+            if isAgentActive {
+                Text("Enabled")
+            } else {
+                Text("Off in Settings")
+            }
+        }
+        .font(.caption)
+        .fontWeight(.semibold)
+        .foregroundStyle(badgeColor)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(badgeColor.opacity(0.15)))
     }
 
     private func checkAgentStatus() {
