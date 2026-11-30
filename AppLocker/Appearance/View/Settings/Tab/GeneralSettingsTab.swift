@@ -28,7 +28,7 @@ struct GeneralSettingsTab: View {
                     Label {
                         Text("Run in Background")
                     } icon: {
-                        Image(systemName: isAgentActive ? "shield.checkered" : "exclamationmark.shield")
+                        Image(systemName: isAgentActive ? "shield" : "shield.slash")
                             .magicSymbolReplace()
                     }
                     Spacer()
