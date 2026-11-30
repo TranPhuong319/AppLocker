@@ -51,12 +51,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     Logfile.app.debug("[Bootstrap] Parent process exited.")
                 }
-                self?.enforceSingleInstance(ignoringPID: parentProcessID)
+                await self?.enforceSingleInstance(ignoringPID: parentProcessID)
                 await self?.finishLaunchSetup()
             }
         } else {
-            enforceSingleInstance()
             Task { @MainActor [weak self] in
+                await self?.enforceSingleInstance()
                 await self?.finishLaunchSetup()
             }
         }
@@ -233,8 +233,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowMenuItem.submenu = windowMenu
         return windowMenuItem
     }
+}
 
-    func enforceSingleInstance(ignoringPID: Int32? = nil) {
+extension AppDelegate {
+    func enforceSingleInstance(ignoringPID: Int32? = nil) async {
         guard let bundleID = Bundle.main.bundleIdentifier else { return }
 
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
@@ -249,13 +251,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         case .proceed:
             return
         case .terminateOtherManualInstances(let otherPIDs):
-            Logfile.app.info(
-                """
-                [Bootstrap] Launchd instance taking over from manual instance(s) \
-                (PIDs: \(otherPIDs, privacy: .public)).
-                """
-            )
-            apps.filter { otherPIDs.contains($0.processIdentifier) }.forEach { $0.terminate() }
+            await terminateOtherManualInstances(otherPIDs)
         case .activateAndTerminateSelf(let targetPID):
             Logfile.app.warning(
                 """
@@ -267,6 +263,58 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             apps.first(where: { $0.processIdentifier == targetPID })?.activate()
             NSApp.terminate(nil)
         }
+    }
+
+    private func terminateOtherManualInstances(_ otherPIDs: [Int32]) async {
+        Logfile.app.info(
+            """
+            [Bootstrap] Launchd instance taking over from manual instance(s) \
+            (PIDs: \(otherPIDs, privacy: .public)). Sending SIGTERM...
+            """
+        )
+        let outcome = await LaunchBootstrapPolicy.terminateWithFallback(
+            pids: otherPIDs,
+            hooks: makeTerminationHooks()
+        )
+        if !outcome.timedOutTermPIDs.isEmpty {
+            Logfile.app.warning(
+                """
+                [Bootstrap] Manual instance(s) did not exit after SIGTERM \
+                (PIDs: \(outcome.timedOutTermPIDs, privacy: .public)); sent SIGKILL.
+                """
+            )
+        }
+        if !outcome.remainingAfterKillPIDs.isEmpty {
+            Logfile.app.error(
+                """
+                [Bootstrap] Manual instance(s) still alive after SIGKILL \
+                (PIDs: \(outcome.remainingAfterKillPIDs, privacy: .public)). Proceeding anyway.
+                """
+            )
+        }
+    }
+
+    private func makeTerminationHooks() -> ProcessTerminationHooks {
+        ProcessTerminationHooks(
+            sendTerm: { pid in
+                guard pid > 0 else { return }
+                if Darwin.kill(pid, SIGTERM) != 0 && errno != ESRCH {
+                    let err = errno
+                    Logfile.app.warning(
+                        "[Bootstrap] SIGTERM failed for PID \(pid, privacy: .public): errno=\(err, privacy: .public)"
+                    )
+                }
+            },
+            sendKill: { pid in
+                guard pid > 0 else { return }
+                if Darwin.kill(pid, SIGKILL) != 0 && errno != ESRCH {
+                    let err = errno
+                    Logfile.app.error(
+                        "[Bootstrap] SIGKILL failed for PID \(pid, privacy: .public): errno=\(err, privacy: .public)"
+                    )
+                }
+            }
+        )
     }
 }
 

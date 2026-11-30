@@ -49,9 +49,15 @@ public enum CodeSignatureValidator: Sendable {
     #endif
 
     /// Validates an audit token against a specific SecRequirement with strict flags.
-    public static func validate(auditToken: audit_token_t, requirement: SecRequirement?) -> Bool {
+    public static func validate(
+        auditToken: audit_token_t,
+        requirement: SecRequirement?,
+        logFailure: Bool = true
+    ) -> Bool {
         guard let requirement else {
-            Logfile.esSecurity.error("[CodeSignValidator] SecRequirement is nil")
+            if logFailure {
+                Logfile.esSecurity.error("[CodeSignValidator] SecRequirement is nil")
+            }
             return false
         }
 
@@ -62,14 +68,16 @@ public enum CodeSignatureValidator: Sendable {
         var guestCode: SecCode?
         let copyStatus = SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, [], &guestCode)
         guard copyStatus == errSecSuccess, let code = guestCode else {
-            let pid = audit_token_to_pid(auditToken)
-            let path = executablePath(for: pid)
-            Logfile.esSecurity.error(
-                """
-                [CodeSignValidator] SecCodeCopyGuestWithAttributes failed for PID \(pid, privacy: .public) \
-                at \(path, privacy: .public): status=\(copyStatus, privacy: .public)
-                """
-            )
+            if logFailure {
+                let pid = audit_token_to_pid(auditToken)
+                let path = executablePath(for: pid)
+                Logfile.esSecurity.error(
+                    """
+                    [CodeSignValidator] SecCodeCopyGuestWithAttributes failed for PID \(pid, privacy: .public) \
+                    at \(path, privacy: .public): status=\(copyStatus, privacy: .public)
+                    """
+                )
+            }
             return false
         }
 
@@ -77,15 +85,17 @@ public enum CodeSignatureValidator: Sendable {
         let strictFlags = SecCSFlags(rawValue: kSecCSStrictValidate)
         let checkStatus = SecCodeCheckValidity(code, strictFlags, requirement)
         guard checkStatus == errSecSuccess else {
-            let pid = audit_token_to_pid(auditToken)
-            let path = executablePath(for: pid)
-            let desc = (SecCopyErrorMessageString(checkStatus, nil) as String?) ?? "OSStatus \(checkStatus)"
-            Logfile.esSecurity.error(
-                """
-                [CodeSignValidator] SecCodeCheckValidity failed for PID \(pid, privacy: .public) \
-                at \(path, privacy: .public): status=\(checkStatus, privacy: .public) (\(desc, privacy: .public))
-                """
-            )
+            if logFailure {
+                let pid = audit_token_to_pid(auditToken)
+                let path = executablePath(for: pid)
+                let desc = (SecCopyErrorMessageString(checkStatus, nil) as String?) ?? "OSStatus \(checkStatus)"
+                Logfile.esSecurity.error(
+                    """
+                    [CodeSignValidator] SecCodeCheckValidity failed for PID \(pid, privacy: .public) \
+                    at \(path, privacy: .public): status=\(checkStatus, privacy: .public) (\(desc, privacy: .public))
+                    """
+                )
+            }
             return false
         }
 
