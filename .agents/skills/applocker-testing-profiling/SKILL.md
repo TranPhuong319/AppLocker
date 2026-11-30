@@ -31,11 +31,15 @@ Run `swiftlint lint --strict`, verify the `AppLocker` target builds (`BuildProje
     `xcrun xctrace record --template "Time Profiler" --attach AppLocker --time-limit 10s --output /tmp/tp.trace`
   - `Allocations`/`Leaks` templates via `--attach` do not record heap tables without launch DYLD interposition; check live heap directly with `/usr/bin/leaks AppLocker` and `/usr/bin/vmmap -summary AppLocker`.
 - **Unified Logging in `zsh`**: Always invoke `/usr/bin/log` (avoid shell builtin `log`):
-  `/usr/bin/log show --predicate 'subsystem BEGINSWITH "com.TranPhuong319.AppLocker"' --last 30m --style compact`
+  `/usr/bin/log show --predicate 'subsystem BEGINSWITH "com.TranPhuong319.AppLocker"' --last 30m --style compact` (or `/usr/bin/log stream --style compact --level debug --predicate 'subsystem BEGINSWITH "com.TranPhuong319.AppLocker"'` for live tracing).
+- **Live CDHash Self-Healing & `codesign` Test Bundles**:
+  - Editing `config.plist` externally while `AppLocker` is running does not trigger `updateCDHashIfNeeded` (`LockES` only loads `config.plist` once in `bootstrap()`, and restarting `AppLocker` runs `verifyAndHealLockedCDHashes()` before Touch ID). Test live `Auto-healing CDHash` by keeping `AppLocker` running and re-signing a scratch `.app` copy on disk.
+  - `cp -R` copies often carry Finder/resource-fork detritus that causes `codesign --force --sign -` to fail; copy with `ditto --norsrc <src.app> <dst.app>` (or run `xattr -cr <dst.app>`) before `codesign --force --sign - --deep <dst.app>`.
 - **`ESExtension` Constraints**: Both `ESTamper` and `evaluateSelfDefenseSignal` run in Debug and Release; in Debug, toggle bypass via `notifyutil -p com.TranPhuong319.AppLocker.ESExtension.debug.tamper.bypass` / `...restore`. Never ship `ESExtension.xcscheme` (`TSan` + `NSZombieEnabled`) for real workloads—kernel `AUTH_*` delays trip `ESSafetyValve` deadlines.
 - **Debugging Under Xcode with `KeepAlive` LaunchAgent / Guardian**: When `com.TranPhuong319.AppLocker.agent` (`KeepAlive.SuccessfulExit = false`) is registered, quit `AppLocker` cleanly (`Cmd+Q` / Menu Bar Quit -> `exitStat == 0`) before `Cmd+R` and when finishing debug instead of `Cmd+.` Stop or `killall`. Abnormal exit (`stat != 0`) triggers a ~10s `launchd` respawn / `ESExtension` Guardian kickstart with `LAUNCHED_BY_LAUNCHD=1`, whose `enforceSingleInstance()` terminates the active Xcode LLDB session.
 
 ## 3. Unit Test Authoring Guardrails
 
+- **`AppLockerTests` Target Membership (No `@testable import AppLocker`)**: `AppLockerTests` compiles selected source files directly via `project.pbxproj` rather than importing the app module. Before referencing any app symbol in a test, verify its file is a member of `AppLockerTests` (do not pull `AppDelegate`-coupled files into `AppLockerTests`), and always add new test files with `XcodeWrite` so target membership stays synced.
 - **Unresumed `ESXPCClient` Connections**: `connectionFactory` passed to `ESXPCClientConfiguration` MUST return an unresumed `NSXPCConnection` (`ESXPCClient.attemptConnect()` calls `conn.resume()`; resuming twice crashes `xctest`).
 - **Deterministic Async Assertions**: Under `TSan`/`ASan+UBSan`, poll for concrete post-operation state (e.g., expected item content) instead of `Task.yield()` or `!store.isLoading` after unstructured `Task` launches like `reload()`.

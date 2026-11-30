@@ -3,6 +3,7 @@
 ## 1. Execution Interception & Kernel PID Guard
 - `ESAuthorizer` subscribes to `ES_EVENT_TYPE_NOTIFY_EXEC`, `ES_EVENT_TYPE_AUTH_SIGNAL`, and `ES_EVENT_TYPE_NOTIFY_EXIT` (not `AUTH_EXEC`, where `audit_token_to_pid` returns **PID = 0** before process instantiation completes).
 - **DO NOT** invoke `kill(0, signal)`. In POSIX/macOS C, `kill(0, signal)` sends the signal to **the entire process group of the caller (`ESExtension`)**, which disrupts XPC connections (`NSCocoaErrorDomain Code=4097`).
+- **Keep `NOTIFY_EXEC` Lock-Free of Disk I/O**: `NOTIFY_EXEC` runs synchronously on the ES callback thread before `SIGSTOP`. Precompute normalized main executable paths (`lockedMainExecPaths`) on config load in `ESManager+Config`; never run `Bundle(url:)` / `Info.plist` reads inside `stateLock` on the exec hot path.
 
 ## 2. Pre-Exec vs Post-Exec Audit Token (`NOTIFY_EXEC`)
 - In `NOTIFY_EXEC` events (`es_event_exec_t`):
@@ -20,6 +21,7 @@
 
 ## Fail-Safe & Recovery Rules (Fail-Closed)
 
+- **Single Source of Truth for Pending Processes**: Track frozen blocked launches solely in `pendingVerificationProcesses`. Never maintain a parallel `pendingNotifications` array outside `ESEventNotifyExit` cleanup, or XPC reconnects will resend duplicate or already-exited PIDs.
 - **75s Pending Process Watchdog (`ESManager+Watchdog.swift`)**:
   - `ESExtension` polls `pendingVerificationProcesses` every 15s and terminates (`SIGKILL` + `SIGCONT`) any process waiting longer than 75s without authentication, notifying the Main App via `notifyProcessExited(pid:)`.
 - **Main App Disconnect & Guardian Watchdog (`ESEventNotifyExit.swift`)**:
