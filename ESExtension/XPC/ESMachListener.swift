@@ -30,6 +30,15 @@ extension ESManager: NSXPCListenerDelegate {
         }
     }
 
+    private func validateIncomingConnection(_ connection: NSXPCConnection) -> Bool {
+        #if DEBUG
+        return customConnectionValidator?(connection)
+            ?? CodeSignatureValidator.validateXPCConnection(connection)
+        #else
+        return CodeSignatureValidator.validateXPCConnection(connection)
+        #endif
+    }
+
     func listener(
         _ listener: NSXPCListener,
         shouldAcceptNewConnection newConnection: NSXPCConnection
@@ -42,9 +51,7 @@ extension ESManager: NSXPCListenerDelegate {
             """
         )
 
-        let isSignatureValid = customConnectionValidator?(newConnection)
-            ?? CodeSignatureValidator.validateXPCConnection(newConnection)
-        guard isSignatureValid else {
+        guard validateIncomingConnection(newConnection) else {
             Logfile.esXPC.error(
                 """
                 [ESMachListener] Rejecting connection: Client signature verification failed \
@@ -63,26 +70,7 @@ extension ESManager: NSXPCListenerDelegate {
 
         newConnection.invalidationHandler = { [weak self, weak newConnection] in
             guard let self, let conn = newConnection else { return }
-            Logfile.esXPC.debug("[ESMachListener] Incoming XPC connection invalidated")
-
-            // Clear main app PID if this was the main app connection
-            let processID = conn.processIdentifier
-            let wasMainApp = self.processIDLock.withLock { () -> Bool in
-                if let mainPID = self.authenticatedMainAppPID, pid_t(processID) == mainPID {
-                    self.authenticatedMainAppPID = nil
-                    self.authenticatedMainAppPIDVersion = nil
-                    Logfile.esXPC.debug(
-                        "[ESMachListener] Cleared authenticated main app PID on connection invalidation"
-                    )
-                    return true
-                }
-                return false
-            }
-
-            self.removeIncomingConnection(conn)
-            if wasMainApp {
-                self.handleMainAppDisconnect()
-            }
+            self.handleConnectionInvalidation(conn)
         }
 
         newConnection.interruptionHandler = {
@@ -94,5 +82,41 @@ extension ESManager: NSXPCListenerDelegate {
 
         Logfile.esXPC.debug("[ESMachListener] Accepted new XPC connection from client")
         return true
+    }
+
+    private func handleConnectionInvalidation(_ conn: NSXPCConnection) {
+        Logfile.esXPC.debug("[ESMachListener] Incoming XPC connection invalidated")
+        removeIncomingConnection(conn)
+
+        let processID = conn.processIdentifier
+        let hasRemainingConnForPID = xpcConnectionLock.withLock {
+            activeConnections.contains { $0.connection.processIdentifier == processID }
+        }
+        guard !hasRemainingConnForPID else {
+            Logfile.esXPC.debug(
+                """
+                [ESMachListener] Another active XPC connection exists for PID \(processID, privacy: .public); \
+                keeping authenticated state.
+                """
+            )
+            return
+        }
+
+        // Clear main app PID if this was the last active connection for the main app
+        let wasMainApp = processIDLock.withLock { () -> Bool in
+            if let mainPID = authenticatedMainAppPID, pid_t(processID) == mainPID {
+                authenticatedMainAppPID = nil
+                authenticatedMainAppPIDVersion = nil
+                Logfile.esXPC.debug(
+                    "[ESMachListener] Cleared authenticated main app PID on connection invalidation"
+                )
+                return true
+            }
+            return false
+        }
+
+        if wasMainApp {
+            handleMainAppDisconnect()
+        }
     }
 }

@@ -56,6 +56,7 @@ extension ESManager {
             }
             if self.lastKnownMainAppPID == pid {
                 self.lastKnownMainAppPID = nil
+                self.lastKnownMainAppPIDVersion = nil
             }
         }
         Logfile.endpointSecurity.info("[Guardian] Main App (PID: \(pid, privacy: .public)) exited.")
@@ -85,7 +86,11 @@ extension ESManager {
         }
 
         let delay = guardianWatchdogDelay
+        #if DEBUG
         let restarter = guardianAgentRestarter ?? { AppLauncherUtils.forceEnableAndRestartAgent(for: $0) }
+        #else
+        let restarter: @Sendable (uid_t) -> Void = { AppLauncherUtils.forceEnableAndRestartAgent(for: $0) }
+        #endif
 
         Task.detached(priority: .utility) { [weak self] in
             try? await Task.sleep(for: delay)

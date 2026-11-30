@@ -9,6 +9,11 @@ import Foundation
 import Observation
 import SystemExtensions
 
+enum ExtensionUninstallOutcome: Equatable, Sendable {
+    case completed
+    case requiresReboot
+}
+
 @Observable
 @MainActor
 final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
@@ -79,7 +84,7 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
 
     private enum Action {
         case install(completion: ((Result<Void, Error>) -> Void)?)
-        case uninstall(completion: ((Result<Void, Error>) -> Void)?)
+        case uninstall(completion: ((Result<ExtensionUninstallOutcome, Error>) -> Void)?)
     }
 
     private var currentAction: Action?
@@ -102,7 +107,7 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
         OSSystemExtensionManager.shared.submitRequest(req)
     }
 
-    func uninstall(completion: ((Result<Void, Error>) -> Void)? = nil) {
+    func uninstall(completion: ((Result<ExtensionUninstallOutcome, Error>) -> Void)? = nil) {
         currentAction = .uninstall(completion: completion)
         guard !isTesting else { return }
         let req = OSSystemExtensionRequest.deactivationRequest(
@@ -147,9 +152,13 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
             }
             completion?(.success(()))
         case .uninstall(let completion):
-            isInstalled = false
-            onDisconnect()
-            completion?(.success(()))
+            if result == .completed {
+                isInstalled = false
+                onDisconnect()
+                completion?(.success(.completed))
+            } else {
+                completion?(.success(.requiresReboot))
+            }
         case .none:
             break
         }

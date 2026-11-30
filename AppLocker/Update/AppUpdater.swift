@@ -135,7 +135,22 @@ final class AppUpdater: NSObject {
         if delegate.channel == .beta {
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                _ = await self.fetchLatestBeta()
+                let resolved = await self.fetchLatestBeta()
+                let hasNoBeta = self.betaFeedResolver.hasNoActiveBetaRelease
+                guard resolved || hasNoBeta || self.delegate.betaFeedURL != nil else {
+                    Logfile.app.error("[Updater] Aborting manual beta update check: beta feed unavailable.")
+                    AlertShow.showInfo(
+                        title: String(localized: "Update Check Failed"),
+                        message: String(
+                            localized: """
+                            Could not fetch the Beta update feed from GitHub. \
+                            Please check your internet connection or try again later.
+                            """
+                        ),
+                        style: .warning
+                    )
+                    return
+                }
                 self.updaterController.checkForUpdates(nil)
             }
         } else {
@@ -147,9 +162,11 @@ final class AppUpdater: NSObject {
 
     private func fetchLatestBeta() async -> Bool {
         let previousFallback = betaFeedResolver.hasNoActiveBetaRelease
+        let previousFetchFailed = betaFeedResolver.lastBetaFetchFailed
         let success = await betaFeedResolver.fetchLatestBeta()
         delegate.betaFeedURL = betaFeedResolver.currentBetaFeedURL
-        if betaFeedResolver.hasNoActiveBetaRelease != previousFallback {
+        if betaFeedResolver.hasNoActiveBetaRelease != previousFallback
+            || betaFeedResolver.lastBetaFetchFailed != previousFetchFailed {
             NotificationCenter.default.post(name: .appLockerBetaFallbackDidChange, object: nil)
         }
         return success
@@ -160,6 +177,9 @@ final class AppUpdater: NSObject {
     var downloadState: UpdateDownloadState { delegate.downloadState }
     var isBetaUsingStableFallback: Bool {
         delegate.channel == .beta && betaFeedResolver.hasNoActiveBetaRelease
+    }
+    var isBetaFeedFetchFailed: Bool {
+        delegate.channel == .beta && betaFeedResolver.lastBetaFetchFailed && delegate.betaFeedURL == nil
     }
 
     private(set) var availableUpdateVersion: String?

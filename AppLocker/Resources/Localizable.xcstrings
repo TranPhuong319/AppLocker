@@ -992,6 +992,26 @@
         }
       }
     },
+    "Could not fetch the Beta update feed from GitHub. Please check your internet connection or try again later." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể tải nguồn cấp cập nhật Thử nghiệm từ GitHub. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau."
+          }
+        }
+      }
+    },
+    "Could not reach the Beta update feed. Check your connection or try again later." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kết nối tới nguồn cấp cập nhật Thử nghiệm. Kiểm tra mạng hoặc thử lại sau."
+          }
+        }
+      }
+    },
     "Could not load activity" : {
       "localizations" : {
         "vi" : {
@@ -1709,6 +1729,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiện không có bản phát hành Thử nghiệm nào. Đang kiểm tra bản cập nhật Chính thức thay thế."
+          }
+        }
+      }
+    },
+    "Restart Required" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần khởi động lại"
+          }
+        }
+      }
+    },
+    "macOS requires a restart to finish removing the AppLocker System Extension. Please restart your Mac and then run Uninstall again or move AppLocker to the Trash." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS yêu cầu khởi động lại để hoàn tất việc gỡ Tiện ích mở rộng hệ thống AppLocker. Vui lòng khởi động lại máy Mac rồi chạy Gỡ cài đặt lại hoặc chuyển AppLocker vào Thùng rác."
           }
         }
       }
@@ -2602,6 +2642,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cập nhật có sẵn"
+          }
+        }
+      }
+    },
+    "Update Check Failed" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra cập nhật thất bại"
           }
         }
       }

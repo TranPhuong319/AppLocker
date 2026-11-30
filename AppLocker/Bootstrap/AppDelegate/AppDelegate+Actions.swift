@@ -156,10 +156,6 @@ extension AppDelegate {
     @objc func checkForUpdates() {
         AppUpdater.shared.checkForUpdates()
         NSApp.activate()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            self.bringFrontmostWindow(matching: "SU") // SPUpdater or SUUpdater
-        }
     }
 
     @objc func showAboutWindow() {
@@ -178,7 +174,7 @@ extension AppDelegate {
             guard let self else { return }
 
             switch uninstallResult {
-            case .success:
+            case .success(.completed):
                 ESXPCClient.shared.disconnect()
 
                 self.manageAgent(action: .uninstall)
@@ -196,6 +192,18 @@ extension AppDelegate {
                         style: .warning
                     )
                 }
+            case .success(.requiresReboot):
+                Logfile.app.notice("[Actions] System extension deactivation requires reboot before cleanup.")
+                AlertShow.showInfo(
+                    title: String(localized: "Restart Required"),
+                    message: String(
+                        localized: """
+                        macOS requires a restart to finish removing the AppLocker System Extension. \
+                        Please restart your Mac and then run Uninstall again or move AppLocker to the Trash.
+                        """
+                    ),
+                    style: .informational
+                )
             case .failure(let error):
                 Logfile.app.error(
                     "[Actions] Failed to deactivate system extension: \(error.localizedDescription)"
@@ -212,15 +220,5 @@ extension AppDelegate {
     private func performReset() {
         _ = removeConfig(purgeAll: false)
         restartApp()
-    }
-
-    private func bringFrontmostWindow(matching namePart: String) {
-        for window in NSApp.windows {
-            let windowClassName = String(describing: type(of: window))
-            if windowClassName.contains(namePart) {
-                window.makeKeyAndOrderFront(nil)
-                window.orderFrontRegardless()
-            }
-        }
     }
 }
