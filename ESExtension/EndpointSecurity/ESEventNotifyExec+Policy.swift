@@ -33,6 +33,12 @@ extension ESManager {
         return false
     }
 
+    private struct BlockLookupResult {
+        let matchedFastPath: Bool
+        let precomputedExecs: Set<String>?
+        let userBundlePaths: Set<String>?
+    }
+
     func isProcessBlocked(
         path: String,
         cdhashData: Data,
@@ -41,21 +47,48 @@ extension ESManager {
         uid: uid_t
     ) -> Bool {
         let isZeroCDHash = cdhashData.allSatisfy { $0 == 0 }
-        return stateLock.withLock { () -> Bool in
+        let stdNormPath = normalizeFirmlinkPath((path as NSString).standardizingPath)
+
+        let lookup = stateLock.withLock { () -> BlockLookupResult in
             if !isZeroCDHash, let userCDHashes = lockedCDHashes[uid], userCDHashes.contains(cdhashHex) {
-                return true
+                return BlockLookupResult(matchedFastPath: true, precomputedExecs: nil, userBundlePaths: nil)
             }
             if signingID != "Unsigned/Unknown" && !signingID.isEmpty,
                let userBundleIDs = lockedBundleIDs[uid],
                userBundleIDs.contains(signingID) {
+                return BlockLookupResult(matchedFastPath: true, precomputedExecs: nil, userBundlePaths: nil)
+            }
+            let execPaths = lockedMainExecPaths[uid]
+            if let execPaths, execPaths.contains(stdNormPath) {
+                return BlockLookupResult(matchedFastPath: true, precomputedExecs: nil, userBundlePaths: nil)
+            }
+            return BlockLookupResult(
+                matchedFastPath: false,
+                precomputedExecs: execPaths,
+                userBundlePaths: lockedBundlePaths[uid]
+            )
+        }
+
+        if lookup.matchedFastPath {
+            return true
+        }
+        if let precomputedExecs = lookup.precomputedExecs, !precomputedExecs.isEmpty, path.contains(".app/") {
+            let resolvedNorm = normalizeFirmlinkPath(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+            if precomputedExecs.contains(resolvedNorm) {
                 return true
             }
-            return isPathInLockedBundle(path: path, uid: uid)
         }
+        guard let userBundlePaths = lookup.userBundlePaths, !userBundlePaths.isEmpty else { return false }
+        return isPathInLockedBundle(path: path, userBundlePaths: userBundlePaths)
     }
 
     func isPathInLockedBundle(path: String, uid: uid_t) -> Bool {
-        guard let userBundlePaths = lockedBundlePaths[uid], !userBundlePaths.isEmpty else { return false }
+        let userBundlePaths = stateLock.withLock { lockedBundlePaths[uid] }
+        guard let userBundlePaths, !userBundlePaths.isEmpty else { return false }
+        return isPathInLockedBundle(path: path, userBundlePaths: userBundlePaths)
+    }
+
+    private func isPathInLockedBundle(path: String, userBundlePaths: Set<String>) -> Bool {
         let normalizedExecPath = normalizeFirmlinkPath((path as NSString).standardizingPath)
         let bundleURL = URL(fileURLWithPath: normalizedExecPath).enclosingAppBundleURL
         guard bundleURL.pathExtension.lowercased() == "app" else { return false }
@@ -91,17 +124,25 @@ extension ESManager {
             || path.contains("/FaceTime.app/") || path.contains("/Phone.app/")
         guard isTelephonyApp else { return false }
 
+        #if DEBUG
         let (userAllowsIncoming, isRinging, customValidator) = stateLock.withLock {
             (self.allowIncomingCallsByUID[uid] ?? true, self.isIncomingCallActive, self.telephonySignatureValidator)
         }
+        #else
+        let (userAllowsIncoming, isRinging) = stateLock.withLock {
+            (self.allowIncomingCallsByUID[uid] ?? true, self.isIncomingCallActive)
+        }
+        #endif
         guard userAllowsIncoming else { return false }
 
         let isCallActive = isRinging || isSharingActivityLevelPhoneCall()
         guard isCallActive else { return false }
 
+        #if DEBUG
         if let customValidator {
             return customValidator(path)
         }
+        #endif
         return isValidAppleTelephonyBinary(path: path)
     }
 

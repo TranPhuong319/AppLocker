@@ -138,6 +138,7 @@ struct AppUpdaterTests {
         #expect(await resolver.fetchLatestBeta() == false)
         #expect(resolver.currentBetaFeedURL == nil)
         #expect(resolver.hasNoActiveBetaRelease == false)
+        #expect(resolver.lastBetaFetchFailed == true)
     }
 
     @Test("BetaFeedResolver keeps stale cached URL when refresh fails offline")
@@ -197,5 +198,6 @@ struct AppUpdaterTests {
         #expect(await resolver.fetchLatestBeta() == false)
         #expect(resolver.currentBetaFeedURL == nil)
         #expect(resolver.hasNoActiveBetaRelease == true)
+        #expect(resolver.lastBetaFetchFailed == false)
     }
 }

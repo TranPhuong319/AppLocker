@@ -69,35 +69,55 @@ class LockES {
     }
 
     // MARK: - Persistence Helper
-    func save() {
-        configStore.save(
+    @discardableResult
+    func save() -> Bool {
+        let saved = configStore.save(
             apps: self.lockedApps,
             isDisabled: self.isProtectionDisabled,
             allowIncomingCalls: self.allowIncomingCalls,
             autoLockTimeoutMinutes: self.autoLockTimeoutMinutes
         )
-        NotificationCenter.default.post(name: .lockedAppsDidChange, object: nil)
+        if saved {
+            NotificationCenter.default.post(name: .lockedAppsDidChange, object: nil)
+        } else {
+            Logfile.policy.error("[LockES] Failed to persist config changes.")
+        }
+        return saved
     }
 
     // MARK: - Protection & Policy State Toggles
     func setProtectionDisabled(_ disabled: Bool) {
+        let previous = self.isProtectionDisabled
         self.isProtectionDisabled = disabled
-        self.save()
+        guard self.save() else {
+            self.isProtectionDisabled = previous
+            NotificationCenter.default.post(name: .protectionStatusDidChange, object: nil)
+            return
+        }
         let status = disabled ? "disabled (protection paused)" : "enabled (protection active)"
         Logfile.policy.notice("[LockES] Application lock protection \(status, privacy: .public)")
         NotificationCenter.default.post(name: .protectionStatusDidChange, object: nil)
     }
 
     func setAllowIncomingCalls(_ allowed: Bool) {
+        let previous = self.allowIncomingCalls
         self.allowIncomingCalls = allowed
-        self.save()
+        guard self.save() else {
+            self.allowIncomingCalls = previous
+            NotificationCenter.default.post(name: .protectionStatusDidChange, object: nil)
+            return
+        }
         let status = allowed ? "enabled (FaceTime/Phone bypass allowed)" : "disabled (FaceTime/Phone locked)"
         Logfile.policy.notice("[LockES] Allow incoming calls while locked: \(status, privacy: .public)")
     }
 
     func setAutoLockTimeoutMinutes(_ minutes: Int) {
+        let previous = self.autoLockTimeoutMinutes
         self.autoLockTimeoutMinutes = minutes
-        self.save()
+        if !self.save() {
+            self.autoLockTimeoutMinutes = previous
+            NotificationCenter.default.post(name: .protectionStatusDidChange, object: nil)
+        }
     }
 
     func isLocked(at path: String) -> Bool {

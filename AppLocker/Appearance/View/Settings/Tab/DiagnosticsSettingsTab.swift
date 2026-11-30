@@ -31,13 +31,7 @@ struct DiagnosticsSettingsTab: View {
     @FocusState var isSearchFocused: Bool
     @Environment(\.controlActiveState) var controlActiveState
 
-    static let sharedDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter
-    }()
-
-    var dateFormatter: DateFormatter { Self.sharedDateFormatter }
+    var dateFormatter: DateFormatter { AppLogEntry.sharedTimestampFormatter }
 
     var displayEntries: [GroupedLogEntry] {
         if collapseRepeatingLogs {

@@ -15,6 +15,7 @@ struct UpdatesSettingsTab: View {
     @State private var autoCheck: Bool
     @State private var autoDownload: Bool
     @State private var isBetaUsingStableFallback: Bool
+    @State private var isBetaFeedFetchFailed: Bool
     @AppStorage("updateChannel") private var selectedChannelRaw: String = UpdateChannel.stable.rawValue
 
     init(isMock: Bool = false) {
@@ -31,6 +32,7 @@ struct UpdatesSettingsTab: View {
             _autoCheck = State(initialValue: true)
             _autoDownload = State(initialValue: false)
             _isBetaUsingStableFallback = State(initialValue: false)
+            _isBetaFeedFetchFailed = State(initialValue: false)
         } else {
             let updater = AppUpdater.shared
             _hasAvailableUpdate = State(initialValue: updater.hasAvailableUpdate)
@@ -38,6 +40,7 @@ struct UpdatesSettingsTab: View {
             _autoCheck = State(initialValue: updater.automaticallyChecksForUpdates)
             _autoDownload = State(initialValue: updater.automaticallyDownloadsUpdates)
             _isBetaUsingStableFallback = State(initialValue: updater.isBetaUsingStableFallback)
+            _isBetaFeedFetchFailed = State(initialValue: updater.isBetaFeedFetchFailed)
         }
     }
 
@@ -98,6 +101,10 @@ struct UpdatesSettingsTab: View {
                             Text("No beta release is currently available. Checking stable updates instead.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
+                        } else if selectedChannel == .beta, isBetaFeedFetchFailed {
+                            Text("Could not reach the Beta update feed. Check your connection or try again later.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
                         }
                     }
                 }
@@ -155,6 +162,7 @@ struct UpdatesSettingsTab: View {
         hasAvailableUpdate = AppUpdater.shared.hasAvailableUpdate
         availableUpdateVersion = AppUpdater.shared.availableUpdateVersion ?? ""
         isBetaUsingStableFallback = AppUpdater.shared.isBetaUsingStableFallback
+        isBetaFeedFetchFailed = AppUpdater.shared.isBetaFeedFetchFailed
     }
 
     private func checkForUpdates() {

@@ -18,18 +18,23 @@ extension LockES {
 
     /// Update cdhash on disk if it differs from stored configuration.
     func updateCDHashIfNeeded(for path: String, cdhash: String) {
-        guard let config = lockedApps[path] else { return }
+        let bundlePath = URL(fileURLWithPath: path).enclosingAppBundleURL.path
+        let lookupPath = lockedApps[bundlePath] != nil ? bundlePath : path
+        guard let config = lockedApps[lookupPath] else { return }
         let cleanHash = cdhash.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !cleanHash.isEmpty, config.cdhash?.lowercased() != cleanHash else { return }
 
         Logfile.policy.notice(
             """
-            [LockES] Auto-healing CDHash for \(config.name ?? path, privacy: .public): \
+            [LockES] Auto-healing CDHash for \(config.name ?? lookupPath, privacy: .public): \
             \(config.cdhash ?? "nil", privacy: .public) -> \(cleanHash, privacy: .public)
             """
         )
-        lockedApps[path]?.cdhash = cleanHash
-        save()
+        let previous = lockedApps[lookupPath]
+        lockedApps[lookupPath]?.cdhash = cleanHash
+        if !save() {
+            lockedApps[lookupPath] = previous
+        }
     }
 
     /// Schedule background periodic integrity scan (runs every 30 minutes).
@@ -80,6 +85,7 @@ extension LockES {
     }
 
     func applyHealedCDHashes(_ updatedHashes: [String: String]) {
+        let previousLockedApps = lockedApps
         var hasChanged = false
         for (path, newHash) in updatedHashes {
             if let existing = lockedApps[path],
@@ -94,8 +100,8 @@ extension LockES {
                 hasChanged = true
             }
         }
-        if hasChanged {
-            save()
+        if hasChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 }

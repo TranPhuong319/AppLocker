@@ -15,17 +15,20 @@ final class ESManager: NSObject, @unchecked Sendable {
     var tamper: ESTamper?
     let isTesting: Bool
     var customBaseConfigDirectoryURL: URL?
-    var customConnectionValidator: (@Sendable (NSXPCConnection) -> Bool)?
-    var telephonySignatureValidator: (@Sendable (String) -> Bool)?
     var lastKickstartedUID: uid_t?
     var guardianWatchdogDelay: Duration = .seconds(10)
+    #if DEBUG
+    var customConnectionValidator: (@Sendable (NSXPCConnection) -> Bool)?
+    var telephonySignatureValidator: (@Sendable (String) -> Bool)?
     var guardianAgentRestarter: (@Sendable (uid_t) -> Void)?
+    #endif
 
     // MARK: - State
     let stateLock = OSAllocatedUnfairLock()
     var lockedCDHashes: [uid_t: Set<String>] = [:]
     var lockedBundlePaths: [uid_t: Set<String>] = [:]
     var lockedBundleIDs: [uid_t: Set<String>] = [:]
+    var lockedMainExecPaths: [uid_t: Set<String>] = [:]
     var protectedDynamicAppBundlePaths: Set<String> = []
     var allowIncomingCallsByUID: [uid_t: Bool] = [:]
     var isIncomingCallActive: Bool = false
@@ -54,7 +57,6 @@ final class ESManager: NSObject, @unchecked Sendable {
         var registeredAt: ContinuousClock.Instant
     }
 
-    var pendingNotifications: [BlockedNotification] = []
     let pendingPIDLock = OSAllocatedUnfairLock()
     var pendingVerificationProcesses: [pid_t: PendingProcessRecord] = [:]
 
@@ -74,6 +76,7 @@ final class ESManager: NSObject, @unchecked Sendable {
     var authenticatedMainAppPID: pid_t?
     var authenticatedMainAppPIDVersion: Int32?
     var lastKnownMainAppPID: pid_t?
+    var lastKnownMainAppPIDVersion: Int32?
     var activeUserUID: uid_t?
     let processIDLock = OSAllocatedUnfairLock()
     static let backgroundQueueKey = DispatchSpecificKey<UInt8>()
@@ -205,13 +208,6 @@ final class ESManager: NSObject, @unchecked Sendable {
         reply(true)
     }
 
-    func isMainAppProcess(_ process: UnsafePointer<es_process_t>) -> Bool {
-        let processPid = audit_token_to_pid(process.pointee.audit_token)
-        return processIDLock.withLock {
-            processPid == authenticatedMainAppPID || processPid == lastKnownMainAppPID
-        }
-    }
-
     func isMainAppTarget(targetPid: pid_t, targetToken: audit_token_t) -> Bool {
         processIDLock.withLock {
             guard let authPID = self.authenticatedMainAppPID, targetPid == authPID else {
@@ -233,6 +229,7 @@ final class ESManager: NSObject, @unchecked Sendable {
             self.authenticatedMainAppPID = processID
             self.authenticatedMainAppPIDVersion = pidVersion
             self.lastKnownMainAppPID = processID
+            self.lastKnownMainAppPIDVersion = pidVersion
         }
 
         let userUID = audit_token_to_euid(auditToken)
@@ -314,7 +311,27 @@ final class ESManager: NSObject, @unchecked Sendable {
     }()
 
     static func machTimeToNanos(_ machTime: UInt64) -> UInt64 {
-        return machTime * UInt64(timebaseInfo.numer) / UInt64(timebaseInfo.denom)
+        machTime * UInt64(timebaseInfo.numer) / UInt64(timebaseInfo.denom)
+    }
+}
+
+extension ESManager {
+    func isMainAppProcess(_ process: UnsafePointer<es_process_t>) -> Bool {
+        isMainAppAuditToken(process.pointee.audit_token)
+    }
+
+    func isMainAppAuditToken(_ token: audit_token_t) -> Bool {
+        let processPid = audit_token_to_pid(token)
+        let processVersion = audit_token_to_pidversion(token)
+        return processIDLock.withLock {
+            if let authPID = authenticatedMainAppPID, processPid == authPID {
+                return authenticatedMainAppPIDVersion.map { $0 == processVersion } ?? true
+            }
+            if let lastPID = lastKnownMainAppPID, processPid == lastPID {
+                return lastKnownMainAppPIDVersion.map { $0 == processVersion } ?? true
+            }
+            return false
+        }
     }
 }
 

@@ -66,6 +66,7 @@ final class BetaFeedResolver {
     private var cachedBetaFeed: CachedBetaFeed?
     private(set) var currentBetaFeedURL: String?
     private(set) var hasNoActiveBetaRelease = false
+    private(set) var lastBetaFetchFailed = false
     private let ttl: TimeInterval
     private let now: () -> Date
     private let loadData: DataLoader
@@ -86,10 +87,12 @@ final class BetaFeedResolver {
         if let cached = cachedBetaFeed, now().timeIntervalSince(cached.fetchedAt) < ttl {
             currentBetaFeedURL = cached.url
             hasNoActiveBetaRelease = false
+            lastBetaFetchFailed = false
             return true
         }
 
         guard let url = UpdatePolicy.betaReleasesEndpoint else {
+            lastBetaFetchFailed = (currentBetaFeedURL == nil)
             return false
         }
 
@@ -100,9 +103,11 @@ final class BetaFeedResolver {
             if let http = response as? HTTPURLResponse {
                 if http.statusCode == 403 {
                     Logfile.app.warning("[Updater] GitHub API rate limit hit (HTTP 403).")
+                    lastBetaFetchFailed = (currentBetaFeedURL == nil)
                     return currentBetaFeedURL != nil
                 }
                 guard (200..<300).contains(http.statusCode) else {
+                    lastBetaFetchFailed = (currentBetaFeedURL == nil)
                     return currentBetaFeedURL != nil
                 }
             }
@@ -110,13 +115,16 @@ final class BetaFeedResolver {
                 currentBetaFeedURL = downloadURL
                 cachedBetaFeed = CachedBetaFeed(url: downloadURL, fetchedAt: now())
                 hasNoActiveBetaRelease = false
+                lastBetaFetchFailed = false
                 return true
             }
             currentBetaFeedURL = nil
             cachedBetaFeed = nil
             hasNoActiveBetaRelease = true
+            lastBetaFetchFailed = false
         } catch {
             Logfile.app.warning("[Updater] Failed to fetch beta releases: \(error.localizedDescription)")
+            lastBetaFetchFailed = (currentBetaFeedURL == nil)
             return currentBetaFeedURL != nil
         }
 

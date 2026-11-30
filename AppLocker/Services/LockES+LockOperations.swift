@@ -12,6 +12,7 @@ import Foundation
 extension LockES {
     /// Toggle lock state for a set of application paths asynchronously without blocking `@MainActor`.
     func toggleLockAsync(for paths: [String]) async {
+        let previousLockedApps = lockedApps
         var hasConfigChanged = false
         var pathsToResolve: [(path: String, knownName: String?)] = []
 
@@ -36,13 +37,14 @@ extension LockES {
             }
         }
 
-        if hasConfigChanged {
-            save()
+        if hasConfigChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 
     /// Synchronous toggle lock state (used by synchronous unit tests).
     func toggleLock(for paths: [String]) {
+        let previousLockedApps = lockedApps
         var hasConfigChanged = false
 
         for path in paths {
@@ -57,8 +59,8 @@ extension LockES {
             }
         }
 
-        if hasConfigChanged {
-            save()
+        if hasConfigChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 
@@ -100,41 +102,45 @@ extension LockES {
 
     /// Mark locked apps as hidden in the locked list.
     func hideApps(for paths: [String]) {
+        let previousLockedApps = lockedApps
         var hasConfigChanged = false
         for path in paths where lockedApps[path] != nil {
             lockedApps[path]?.isHidden = true
             hasConfigChanged = true
         }
-        if hasConfigChanged {
-            save()
+        if hasConfigChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 
     /// Unhide previously hidden locked apps.
     func unhideApps(for paths: [String]) {
+        let previousLockedApps = lockedApps
         var hasConfigChanged = false
         for path in paths where lockedApps[path]?.isHidden == true {
             lockedApps[path]?.isHidden = false
             hasConfigChanged = true
         }
-        if hasConfigChanged {
-            save()
+        if hasConfigChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 
     /// Remove applications completely from the locked configuration.
     func removeApps(for paths: [String]) {
+        let previousLockedApps = lockedApps
         var hasConfigChanged = false
         for path in paths where lockedApps.removeValue(forKey: path) != nil {
             hasConfigChanged = true
         }
-        if hasConfigChanged {
-            save()
+        if hasConfigChanged && !save() {
+            lockedApps = previousLockedApps
         }
     }
 
     /// Migrate an app configuration from an old path to a new path.
     func migrateApp(from oldPath: String, to newPath: String) {
+        let previousLockedApps = lockedApps
         guard let config = lockedApps.removeValue(forKey: oldPath) else { return }
         let fallbackName = URL(fileURLWithPath: newPath).deletingPathExtension().lastPathComponent
         let execName = Bundle(url: URL(fileURLWithPath: newPath))?.executableURL?.lastPathComponent
@@ -148,7 +154,10 @@ extension LockES {
             cdhash: config.cdhash,
             isHidden: config.isHidden
         )
-        save()
+        guard save() else {
+            lockedApps = previousLockedApps
+            return
+        }
         verifyAndHealLockedCDHashes()
     }
 

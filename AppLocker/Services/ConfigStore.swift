@@ -124,14 +124,15 @@ final class ConfigStore: @unchecked Sendable {
         )
     }
 
+    @discardableResult
     func save(
         apps map: [String: LockedAppConfig],
         isDisabled: Bool,
         allowIncomingCalls: Bool = true,
         autoLockTimeoutMinutes: Int = 0
-    ) {
+    ) -> Bool {
         #if DEBUG
-        guard !PreviewEnvironment.isRunningInPreview else { return }
+        guard !PreviewEnvironment.isRunningInPreview else { return true }
         #endif
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
@@ -158,8 +159,10 @@ final class ConfigStore: @unchecked Sendable {
                 \(self.currentUID, privacy: .public) at \(self.configURL.path, privacy: .public)
                 """
             )
+            return true
         } catch {
             Logfile.policy.error("[ConfigStore] Save failed: \(error.localizedDescription)")
+            return false
         }
     }
 

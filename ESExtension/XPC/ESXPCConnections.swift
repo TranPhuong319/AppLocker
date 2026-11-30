@@ -21,7 +21,6 @@ extension ESManager {
         }
 
         cacheMainAppPID(from: conn)
-        flushPendingNotifications(to: conn, uid: uid)
         reNotifyPendingVerificationProcesses(to: conn, uid: uid)
 
         Logfile.esXPC.debug(
@@ -30,33 +29,6 @@ extension ESManager {
             UID=\(uid, privacy: .public) - total=\(count, privacy: .public)
             """
         )
-    }
-
-    // Flush pending notifications to a specific connection (called after Auth)
-    func flushPendingNotifications(to conn: NSXPCConnection, uid: uid_t) {
-        let pendingToFlush = xpcConnectionLock.withLock { () -> [BlockedNotification] in
-            let matching = self.pendingNotifications.filter { $0.uid == uid }
-            self.pendingNotifications.removeAll { $0.uid == uid }
-            return matching
-        }
-
-        if !pendingToFlush.isEmpty {
-            Logfile.esXPC.debug(
-                """
-                [ESConnections] Auth complete. Flushing \(pendingToFlush.count, privacy: .public) \
-                pending notifications for UID \(uid, privacy: .public)...
-                """
-            )
-            for item in pendingToFlush {
-                self.performNotifyBlockRequest(
-                    conn: conn,
-                    name: item.name,
-                    path: item.path,
-                    cdhash: item.cdhash,
-                    targetPid: item.targetPid
-                )
-            }
-        }
     }
 
     // Remove a connection when it goes away.
@@ -96,15 +68,12 @@ extension ESManager {
                 targetPid: notification.targetPid
             )
         } else {
-            xpcConnectionLock.withLock {
-                Logfile.endpointSecurity.warning(
-                    """
-                    [ESConnections] No XPC connection available for UID \(notification.uid, privacy: .public). \
-                    Queueing notification and forcing App wake-up...
-                    """
-                )
-                self.pendingNotifications.append(notification)
-            }
+            Logfile.endpointSecurity.warning(
+                """
+                [ESConnections] No XPC connection available for UID \(notification.uid, privacy: .public). \
+                Forcing App wake-up for pending PID \(notification.targetPid, privacy: .public)...
+                """
+            )
             stateLock.withLock { self.lastKickstartedUID = notification.uid }
             if !isTesting {
                 AppLauncherUtils.forceEnableAndRestartAgent(for: notification.uid)

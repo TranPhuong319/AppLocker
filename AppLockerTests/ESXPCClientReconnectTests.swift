@@ -250,6 +250,37 @@ struct ESXPCClientReconnectTests {
         #expect(connectCount == 1)
     }
 
+    @Test("Uninstall distinguishes completed deactivation from requiresReboot")
+    @MainActor
+    func uninstallOutcomeDistinguishesCompletedAndRequiresReboot() throws {
+        let suiteName = "com.TranPhuong319.AppLocker.ExtensionUninstallTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var disconnectCount = 0
+        var outcomes: [Result<ExtensionUninstallOutcome, Error>] = []
+
+        let installer = ExtensionInstaller(
+            userDefaults: defaults,
+            isTesting: true,
+            onRefreshStatus: { _ in },
+            onConnect: {},
+            onDisconnect: { disconnectCount += 1 }
+        )
+        installer.updateInstalledState(true)
+
+        installer.uninstall { outcomes.append($0) }
+        installer.handleFinish(result: .willCompleteAfterReboot)
+        #expect(installer.isInstalled == true)
+        #expect(disconnectCount == 0)
+
+        installer.uninstall { outcomes.append($0) }
+        installer.handleFinish(result: .completed)
+        #expect(installer.isInstalled == false)
+        #expect(disconnectCount == 1)
+        #expect(try outcomes.map { try $0.get() } == [.requiresReboot, .completed])
+    }
+
     private func waitUntil(
         timeout: Duration = .seconds(2),
         condition: @Sendable () -> Bool

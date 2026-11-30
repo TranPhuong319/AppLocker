@@ -19,7 +19,7 @@ extension AuthCoordinator {
         let configuredSeconds = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
         remainingSeconds = configuredSeconds > 0 ? configuredSeconds : 30
 
-        let allPIDs = pendingApps.map(\.pid)
+        let allPIDs = pendingApps.flatMap(\.pids)
         dependencies.refreshWatchdog(allPIDs)
 
         countdownTask = Task { @MainActor [weak self] in
@@ -44,20 +44,29 @@ extension AuthCoordinator {
 
     @MainActor
     func handleAuthenticate() {
-        guard !isAuthenticating else { return }
+        guard !isAuthenticating, !pendingApps.isEmpty else { return }
+        let selectedApps = pendingApps.filter(\.isSelected)
+        guard !selectedApps.isEmpty else {
+            let rejectedPIDs = pendingApps.flatMap(\.pids)
+            pendingApps.removeAll()
+            dependencies.hideBatchWindow()
+            dependencies.processPendingApps([], rejectedPIDs, AuthDecisionReason.userCancel.rawValue)
+            return
+        }
+
         phase = .batch(restartingWithNewApps: false)
         stopCountdownTimer()
         dependencies.hideBatchWindow()
 
-        let approvedPIDs = pendingApps.filter(\.isSelected).map(\.pid)
-        let rejectedPIDs = pendingApps.filter { !$0.isSelected }.map(\.pid)
+        let approvedPIDs = selectedApps.flatMap(\.pids)
+        let rejectedPIDs = pendingApps.filter { !$0.isSelected }.flatMap(\.pids)
         self.activeBatchApps = pendingApps
         pendingApps.removeAll()
 
         dependencies.refreshWatchdog(approvedPIDs + rejectedPIDs)
         startBatchAuthWatchdog(approvedPIDs: approvedPIDs, rejectedPIDs: rejectedPIDs)
 
-        let reason = String(format: String(localized: "open %d application(s)"), approvedPIDs.count)
+        let reason = String(format: String(localized: "open %d application(s)"), selectedApps.count)
         Task { @MainActor [weak self] in
             guard let self else { return }
             let success: Bool
@@ -132,12 +141,14 @@ extension AuthCoordinator {
         activeBatchApps.removeAll()
 
         if success {
-            let survivingApproved = approvedPIDs.filter { pid in
-                batchApps.contains(where: { $0.pid == pid })
-            }
-            let survivingRejected = rejectedPIDs.filter { pid in
-                batchApps.contains(where: { $0.pid == pid })
-            }
+            let survivingApproved = batchApps
+                .filter(\.isSelected)
+                .flatMap(\.pids)
+                .filter { approvedPIDs.contains($0) }
+            let survivingRejected = batchApps
+                .filter { !$0.isSelected }
+                .flatMap(\.pids)
+                .filter { rejectedPIDs.contains($0) }
             handleBatchSuccess(
                 batchApps: batchApps,
                 approvedPIDs: survivingApproved,
@@ -157,7 +168,7 @@ extension AuthCoordinator {
         batchApps: [PendingAppItem],
         reason: String = AuthDecisionReason.userCancel.rawValue
     ) {
-        let allPIDs = batchApps.map(\.pid)
+        let allPIDs = batchApps.flatMap(\.pids)
         guard !allPIDs.isEmpty else { return }
         Logfile.appXPC.warning(
             """
@@ -182,7 +193,8 @@ extension AuthCoordinator {
             Rejected: \(rejectedPIDs, privacy: .public)
             """
         )
-        for app in batchApps where app.isSelected && approvedPIDs.contains(app.pid) {
+        let approvedSet = Set(approvedPIDs)
+        for app in batchApps where app.isSelected && app.pids.contains(where: { approvedSet.contains($0) }) {
             LockES.shared.updateCDHashIfNeeded(for: app.path, cdhash: app.cdhash)
         }
         let reason = rejectedPIDs.isEmpty
@@ -197,20 +209,24 @@ extension AuthCoordinator {
         Logfile.appXPC.notice(
             "[Auth] New app arrived during batch auth. Merging into batch and auto re-authenticating..."
         )
-        let existingPIDs = Set(self.pendingApps.map(\.pid))
-        let unhandledActive = self.activeBatchApps.filter { !existingPIDs.contains($0.pid) }
-        self.pendingApps = unhandledActive + self.pendingApps
-        self.activeBatchApps.removeAll()
-
-        for index in 0..<self.pendingApps.count {
-            self.pendingApps[index].isSelected = true
+        var merged = self.activeBatchApps
+        for incoming in self.pendingApps {
+            if let idx = merged.firstIndex(where: { $0.path == incoming.path }) {
+                for pid in incoming.pids where !merged[idx].pids.contains(pid) {
+                    merged[idx].pids.append(pid)
+                }
+            } else {
+                merged.append(incoming)
+            }
         }
+        self.pendingApps = merged
+        self.activeBatchApps.removeAll()
 
         // Delay 250ms for previous LocalAuthentication sheet to fully dismiss, then re-prompt
         Task { @MainActor [weak self] in
             guard let self else { return }
             try? await self.dependencies.sleep(.milliseconds(250))
-            guard !self.isAuthenticating else { return }
+            guard !self.isAuthenticating, !self.pendingApps.isEmpty else { return }
             self.handleAuthenticate()
         }
     }
@@ -222,7 +238,7 @@ extension AuthCoordinator {
         singleAppWatchdogTask = nil
         phase = .idle
         dependencies.hideBatchWindow()
-        let allPIDs = (pendingApps + activeBatchApps).map(\.pid)
+        let allPIDs = (pendingApps + activeBatchApps).flatMap(\.pids)
         pendingApps.removeAll()
         activeBatchApps.removeAll()
         if !allPIDs.isEmpty {

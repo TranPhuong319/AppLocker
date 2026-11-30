@@ -133,6 +133,12 @@ enum LogLevelFilter: String, CaseIterable, Identifiable, Sendable {
 // MARK: - App Log Entry
 
 struct AppLogEntry: Identifiable, Sendable {
+    static let sharedTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
+
     let id: UUID
     let date: Date
     let subsystem: String

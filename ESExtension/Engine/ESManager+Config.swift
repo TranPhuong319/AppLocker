@@ -12,6 +12,7 @@ private struct LoadedConfigs {
     let cdhashes: [uid_t: Set<String>]
     let bundlePaths: [uid_t: Set<String>]
     let bundleIDs: [uid_t: Set<String>]
+    let mainExecPaths: [uid_t: Set<String>]
     let incomingCalls: [uid_t: Bool]
 }
 
@@ -33,6 +34,7 @@ extension ESManager {
             self.lockedCDHashes = configs.cdhashes
             self.lockedBundlePaths = configs.bundlePaths
             self.lockedBundleIDs = configs.bundleIDs
+            self.lockedMainExecPaths = configs.mainExecPaths
             self.allowIncomingCallsByUID = configs.incomingCalls
         }
 
@@ -58,6 +60,7 @@ extension ESManager {
         var newCDHashes: [uid_t: Set<String>] = [:]
         var newBundlePaths: [uid_t: Set<String>] = [:]
         var newBundleIDs: [uid_t: Set<String>] = [:]
+        var newMainExecPaths: [uid_t: Set<String>] = [:]
         var newAllowIncomingCalls: [uid_t: Bool] = [:]
 
         let configs = UserConfig.loadAll(baseDirectoryURL: baseURL)
@@ -69,12 +72,14 @@ extension ESManager {
             newCDHashes[uid] = extracted.cdhashes
             newBundlePaths[uid] = extracted.bundlePaths
             newBundleIDs[uid] = extracted.bundleIDs
+            newMainExecPaths[uid] = extracted.mainExecPaths
         }
 
         return LoadedConfigs(
             cdhashes: newCDHashes,
             bundlePaths: newBundlePaths,
             bundleIDs: newBundleIDs,
+            mainExecPaths: newMainExecPaths,
             incomingCalls: newAllowIncomingCalls
         )
     }
@@ -83,12 +88,14 @@ extension ESManager {
         let cdhashes: Set<String>
         let bundlePaths: Set<String>
         let bundleIDs: Set<String>
+        let mainExecPaths: Set<String>
     }
 
     private func extractHashesAndPaths(from apps: [LockedAppConfig]) -> ExtractedAppRules {
         var cdhashes = Set<String>()
         var bundlePaths = Set<String>()
         var bundleIDs = Set<String>()
+        var mainExecPaths = Set<String>()
 
         for app in apps {
             let path1 = app.path
@@ -102,13 +109,32 @@ extension ESManager {
                 bundleIDs.insert(app.bundleID)
             }
 
+            if let bundle = Bundle(url: URL(fileURLWithPath: realPath)),
+               let mainExec = bundle.executablePath {
+                let normExec = normalizeFirmlinkPath(
+                    URL(fileURLWithPath: mainExec).resolvingSymlinksInPath().path
+                )
+                mainExecPaths.insert(normExec)
+            } else if let execFile = app.execFile, !execFile.isEmpty {
+                let fallbackExec = (realPath as NSString).appendingPathComponent("Contents/MacOS/\(execFile)")
+                let normFallback = normalizeFirmlinkPath(
+                    URL(fileURLWithPath: fallbackExec).resolvingSymlinksInPath().path
+                )
+                mainExecPaths.insert(normFallback)
+            }
+
             let resolvedCDHash = app.cdhash ?? cdHash(for: path1)
             if let hash = resolvedCDHash, !hash.isEmpty {
                 cdhashes.insert(hash.lowercased())
             }
         }
 
-        return ExtractedAppRules(cdhashes: cdhashes, bundlePaths: bundlePaths, bundleIDs: bundleIDs)
+        return ExtractedAppRules(
+            cdhashes: cdhashes,
+            bundlePaths: bundlePaths,
+            bundleIDs: bundleIDs,
+            mainExecPaths: mainExecPaths
+        )
     }
 
     func startConfigMonitoring() {

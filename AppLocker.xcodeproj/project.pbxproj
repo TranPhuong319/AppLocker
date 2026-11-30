@@ -216,6 +216,7 @@
 		E0FDB02D2F59E37C00D46B31 /* EndpointSecurityTestDoubles.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDB02C2F59E37C00D46B31 /* EndpointSecurityTestDoubles.swift */; };
 		E0FDBC022F59E36600D46B31 /* ShortcutRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDBC012F59E36600D46B31 /* ShortcutRecorderView.swift */; };
 		E0FDDD122F797A8C0078A290 /* WindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDDD102F797A8C0078A290 /* WindowManager.swift */; };
+		E0FEC3AB30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -403,6 +404,7 @@
 		E0FDB02C2F59E37C00D46B31 /* EndpointSecurityTestDoubles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityTestDoubles.swift; sourceTree = "<group>"; };
 		E0FDBC012F59E36600D46B31 /* ShortcutRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorderView.swift; sourceTree = "<group>"; };
 		E0FDDD102F797A8C0078A290 /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
+		E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditFixesRegressionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -945,6 +947,7 @@
 				E06543E930B7492A00C8F40E /* ESXPCClientReconnectTests.swift */,
 				E06543EB30B7492B00C8F40E /* EndpointSecurityTamperHardeningTests.swift */,
 				E0B42FFD30BAC15200044846 /* ResilienceAndStoreCoverageTests.swift */,
+				E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1301,6 +1304,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E0FEC3AB30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift in Sources */,
 				E0FDB02D2F59E37C00D46B31 /* EndpointSecurityTestDoubles.swift in Sources */,
 				E0FD90062F59E37C00D46B31 /* EndpointSecurityProtectionTests.swift in Sources */,
 				E0FD900A2F59E37C00D46B31 /* EndpointSecurityProtectionTests+Lifecycle.swift in Sources */,

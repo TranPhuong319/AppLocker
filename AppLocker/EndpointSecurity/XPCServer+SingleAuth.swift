@@ -51,13 +51,14 @@ extension AuthCoordinator {
             try? await self.dependencies.sleep(.seconds(timeoutSeconds))
             guard !Task.isCancelled,
                   self.isAuthenticatingSingleApp,
-                  self.currentSingleAppPID == app.pid else {
+                  self.pendingApps.contains(where: { $0.id == app.id }) else {
                 return
             }
+            let currentApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
             Logfile.appXPC.warning(
                 """
                 [Auth] Single app watchdog timeout (\(timeoutSeconds)s) reached for \
-                \(app.name, privacy: .public) (PID \(app.pid, privacy: .public)). \
+                \(currentApp.name, privacy: .public) (PIDs \(currentApp.pids, privacy: .public)). \
                 Cancelling LAContext to release suspended process.
                 """
             )
@@ -67,13 +68,14 @@ extension AuthCoordinator {
             try? await self.dependencies.sleep(.seconds(2))
             guard !Task.isCancelled,
                   self.isAuthenticatingSingleApp,
-                  self.currentSingleAppPID == app.pid else {
+                  self.pendingApps.contains(where: { $0.id == app.id }) else {
                 return
             }
+            let fallbackApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
             Logfile.appXPC.error(
-                "[Auth] LAContext did not resume continuation in time. Force rejecting PID: \(app.pid)"
+                "[Auth] LAContext did not resume continuation in time. Force rejecting PIDs: \(fallbackApp.pids)"
             )
-            self.handleSingleAppAuthResult(app: app, success: false, error: nil)
+            self.handleSingleAppAuthResult(app: fallbackApp, success: false, error: nil)
         }
     }
 
@@ -89,8 +91,8 @@ extension AuthCoordinator {
 
         // Guard before touching phase/watchdog so a late completion from an expired session
         // cannot clobber a newer active authentication session
-        guard self.pendingApps.contains(where: { $0.id == app.id }),
-              !self.isAuthenticatingSingleApp || self.currentSingleAppPID == app.pid else {
+        guard let currentApp = self.pendingApps.first(where: { $0.id == app.id }),
+              !self.isAuthenticatingSingleApp || currentApp.pids.contains(self.currentSingleAppPID ?? -1) else {
             return
         }
 
@@ -101,18 +103,18 @@ extension AuthCoordinator {
         self.pendingApps.removeAll { $0.id == app.id }
 
         if success {
-            self.lastAuthTimestampsByPath[app.path] = Date()
+            self.lastAuthTimestampsByPath[currentApp.path] = Date()
             Logfile.appXPC.notice(
-                "[Auth] Auth OK for \(app.name, privacy: .public) (PID: \(app.pid, privacy: .public))"
+                "[Auth] Auth OK for \(currentApp.name, privacy: .public) (PIDs: \(currentApp.pids, privacy: .public))"
             )
-            LockES.shared.updateCDHashIfNeeded(for: app.path, cdhash: app.cdhash)
+            LockES.shared.updateCDHashIfNeeded(for: currentApp.path, cdhash: currentApp.cdhash)
             self.dependencies.processPendingApps(
-                [app.pid],
+                currentApp.pids,
                 [],
                 AuthDecisionReason.userApprove.rawValue
             )
         } else {
-            handleSingleAppRejection(app: app, error: error)
+            handleSingleAppRejection(app: currentApp, error: error)
         }
 
         if !self.pendingApps.isEmpty {
@@ -127,7 +129,7 @@ extension AuthCoordinator {
             rejectionReason = AuthDecisionReason.userCancel.rawValue
             Logfile.appXPC.notice(
                 """
-                [Auth] Cancelled by user. Rejecting PID: \(app.pid, privacy: .public) \
+                [Auth] Cancelled by user. Rejecting PIDs: \(app.pids, privacy: .public) \
                 (\(app.name, privacy: .public))
                 """
             )
@@ -135,7 +137,7 @@ extension AuthCoordinator {
             rejectionReason = AuthDecisionReason.timeout.rawValue
             Logfile.appXPC.notice(
                 """
-                [Auth] Watchdog timeout cancelled prompt. Rejecting PID: \(app.pid, privacy: .public) \
+                [Auth] Watchdog timeout cancelled prompt. Rejecting PIDs: \(app.pids, privacy: .public) \
                 (\(app.name, privacy: .public))
                 """
             )
@@ -144,18 +146,18 @@ extension AuthCoordinator {
             Logfile.appXPC.error(
                 """
                 [Auth] Auth failed with error: \(error.localizedDescription, privacy: .public). \
-                Rejecting PID: \(app.pid, privacy: .public)
+                Rejecting PIDs: \(app.pids, privacy: .public)
                 """
             )
         } else {
             rejectionReason = AuthDecisionReason.timeout.rawValue
             Logfile.appXPC.notice(
-                "[Auth] Watchdog timeout forced rejection for PID: \(app.pid, privacy: .public)"
+                "[Auth] Watchdog timeout forced rejection for PIDs: \(app.pids, privacy: .public)"
             )
         }
         self.dependencies.processPendingApps(
             [],
-            [app.pid],
+            app.pids,
             rejectionReason
         )
     }
@@ -165,12 +167,13 @@ extension AuthCoordinator {
         self.phase = .idle
         self.singleAppWatchdogTask?.cancel()
         self.singleAppWatchdogTask = nil
+        let currentApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
         if success {
-            self.lastAuthTimestampsByPath[app.path] = Date()
+            self.lastAuthTimestampsByPath[currentApp.path] = Date()
             self.pendingApps.removeAll { $0.id == app.id }
-            LockES.shared.updateCDHashIfNeeded(for: app.path, cdhash: app.cdhash)
+            LockES.shared.updateCDHashIfNeeded(for: currentApp.path, cdhash: currentApp.cdhash)
             self.dependencies.processPendingApps(
-                [app.pid],
+                currentApp.pids,
                 [],
                 AuthDecisionReason.userApprove.rawValue
             )
