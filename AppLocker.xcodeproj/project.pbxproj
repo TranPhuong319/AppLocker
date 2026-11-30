@@ -217,6 +217,7 @@
 		E0FDBC022F59E36600D46B31 /* ShortcutRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDBC012F59E36600D46B31 /* ShortcutRecorderView.swift */; };
 		E0FDDD122F797A8C0078A290 /* WindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDDD102F797A8C0078A290 /* WindowManager.swift */; };
 		E0FEC3AB30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */; };
+		E0FEC3AD30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -405,6 +406,7 @@
 		E0FDBC012F59E36600D46B31 /* ShortcutRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorderView.swift; sourceTree = "<group>"; };
 		E0FDDD102F797A8C0078A290 /* WindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManager.swift; sourceTree = "<group>"; };
 		E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuditFixesRegressionTests.swift; sourceTree = "<group>"; };
+		E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchBootstrapTerminationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -948,6 +950,7 @@
 				E06543EB30B7492B00C8F40E /* EndpointSecurityTamperHardeningTests.swift */,
 				E0B42FFD30BAC15200044846 /* ResilienceAndStoreCoverageTests.swift */,
 				E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */,
+				E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1358,6 +1361,7 @@
 				E0FD902F2F59E37C00D46B31 /* PathUtils.swift in Sources */,
 				E0FD90302F59E37C00D46B31 /* ESMachListener.swift in Sources */,
 				E0FD90312F59E37C00D46B31 /* ESXPCConnections.swift in Sources */,
+				E0FEC3AD30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift in Sources */,
 				E0FD90322F59E37C00D46B31 /* ConfigStore.swift in Sources */,
 				E0FDB02B2F59E36600D46B01 /* ConfigStore+Migration.swift in Sources */,
 				E0FD90332F59E37C00D46B31 /* LockES.swift in Sources */,

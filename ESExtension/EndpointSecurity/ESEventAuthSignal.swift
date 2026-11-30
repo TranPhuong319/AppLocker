@@ -141,7 +141,8 @@ extension ESManager {
            let senderToken = context.senderAuditToken,
            CodeSignatureValidator.validate(
                auditToken: senderToken,
-               requirement: CodeSignatureValidator.xcodeAppleRequirement
+               requirement: CodeSignatureValidator.xcodeAppleRequirement,
+               logFailure: false
            ) {
             Logfile.endpointSecurity.debug(
                 """
@@ -153,10 +154,38 @@ extension ESManager {
         }
         #endif
 
+        if isVerifiedAppLockerHandoverSignal(context: context, isMainApp: isMainApp) {
+            return false
+        }
+
         handleUnauthorizedSignal(
             context: context,
             targetAppName: isExtension ? "ESExtension" : "AppLocker",
             valve: valve
+        )
+        return true
+    }
+
+    private func isVerifiedAppLockerHandoverSignal(
+        context: SignalEventContext,
+        isMainApp: Bool
+    ) -> Bool {
+        guard isMainApp,
+              context.sig == SIGTERM || context.sig == SIGKILL,
+              let senderToken = context.senderAuditToken,
+              CodeSignatureValidator.validate(
+                  auditToken: senderToken,
+                  requirement: CodeSignatureValidator.mainAppRequirement
+              )
+        else {
+            return false
+        }
+
+        Logfile.endpointSecurity.debug(
+            """
+            [AuthSignal] Allowing signal \(context.sig, privacy: .public) to AppLocker \
+            from verified AppLocker instance (PID: \(context.senderPID, privacy: .public))
+            """
         )
         return true
     }
