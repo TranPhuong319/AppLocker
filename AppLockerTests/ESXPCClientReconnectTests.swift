@@ -15,7 +15,7 @@ struct ESXPCClientReconnectTests {
     @Test("Transient server invalidation keeps extension installed flag and reconnects automatically")
     func transientInvalidationReconnectsAutomatically() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
 
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
@@ -57,7 +57,6 @@ struct ESXPCClientReconnectTests {
     @Test("Exhausting maxRetries invokes onMaxRetriesReached exactly once and stops")
     func exhaustedRetriesTriggersCallbackOnce() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { _ in false }
 
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
@@ -89,7 +88,6 @@ struct ESXPCClientReconnectTests {
     @Test("Explicit disconnect cancels pending reconnect attempts")
     func explicitDisconnectCancelsPendingReconnect() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { _ in false }
 
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
@@ -167,7 +165,7 @@ struct ESXPCClientReconnectTests {
         deadListener.invalidate()
 
         let liveManager = ESManager(isTesting: true)
-        liveManager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        liveManager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let liveListener = NSXPCListener.anonymous()
         liveListener.delegate = liveManager
         liveListener.resume()

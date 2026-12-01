@@ -15,17 +15,6 @@ import Testing
 @Suite("Endpoint Security Core Protection Tests", .serialized)
 struct EndpointSecurityProtectionTests {
 
-    func makeAuditToken(pid: pid_t, pidversion: Int32 = 100, uid: uid_t = getuid()) -> audit_token_t {
-        var token = audit_token_t()
-        token.val.1 = uid
-        token.val.2 = getgid()
-        token.val.3 = uid
-        token.val.4 = getgid()
-        token.val.5 = UInt32(bitPattern: pid)
-        token.val.7 = UInt32(bitPattern: pidversion)
-        return token
-    }
-
     // MARK: - Pillar 1: Dual-Block Race & Emergency Deadline Budget (Google Santa style)
 
     @Test("Emergency Deadline Budget clamps headroom to [1s, 5s] at 80% budget across all boundaries")
@@ -157,7 +146,7 @@ struct EndpointSecurityProtectionTests {
     func fileTamperReadOnlyFastPathAndWriteIntentDeny() {
         let manager = ESManager(isTesting: true)
         let untrustedPID: pid_t = 99_991
-        let untrustedToken = makeAuditToken(pid: untrustedPID)
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: untrustedPID)
         let protectedPaths = [
             "/Users/Shared/AppLocker/config.plist",
             "/System/Volumes/Data/Users/Shared/AppLocker/501.plist",
@@ -227,12 +216,12 @@ struct EndpointSecurityProtectionTests {
     }
 
     @Test("All 7 file mutation events deny untrusted processes and allow authenticated PIDs")
-    func sevenFileMutationEventsTamperMatrix() {
+    func sevenFileMutationEventsTamperMatrix() throws {
         let manager = ESManager(isTesting: true)
         let untrustedPID: pid_t = 88_888
-        let untrustedToken = makeAuditToken(pid: untrustedPID)
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: untrustedPID)
         let trustedPID: pid_t = getpid()
-        let trustedToken = makeAuditToken(pid: trustedPID)
+        let trustedToken = try #require(ESManager.selfAuditToken())
 
         for var ctx in makeSevenMutationContexts(pid: untrustedPID, token: untrustedToken) {
             let (denyValve, denyResponder) = EndpointSecurityTestSupport.makeTestValve(eventType: ctx.eventType)

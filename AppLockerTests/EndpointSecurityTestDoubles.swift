@@ -8,6 +8,7 @@
 import Darwin
 import EndpointSecurity
 import Foundation
+import Security
 import os
 import Testing
 
@@ -102,6 +103,36 @@ enum EndpointSecurityTestSupport {
             responder: { method, cache in recorder.recordMethod(method, cache: cache) }
         )
         return (valve, recorder)
+    }
+
+    static func selfDesignatedRequirement() throws -> SecRequirement {
+        var selfCode: SecCode?
+        let copyStatus = SecCodeCopySelf([], &selfCode)
+        let code = try #require(copyStatus == errSecSuccess ? selfCode : nil)
+
+        var staticCode: SecStaticCode?
+        let staticStatus = SecCodeCopyStaticCode(code, [], &staticCode)
+        let targetStaticCode = try #require(staticStatus == errSecSuccess ? staticCode : nil)
+
+        var requirement: SecRequirement?
+        let reqStatus = SecCodeCopyDesignatedRequirement(targetStaticCode, [], &requirement)
+        return try #require(reqStatus == errSecSuccess ? requirement : nil)
+    }
+
+    static func makeSyntheticAuditToken(
+        pid: pid_t,
+        pidversion: Int32 = 100,
+        uid: uid_t = getuid(),
+        gid: gid_t = getgid()
+    ) -> audit_token_t {
+        var token = audit_token_t()
+        token.val.1 = uid
+        token.val.2 = gid
+        token.val.3 = uid
+        token.val.4 = gid
+        token.val.5 = UInt32(bitPattern: pid)
+        token.val.7 = UInt32(bitPattern: pidversion)
+        return token
     }
 
     static func spawnTemporarySleepProcess() throws -> (Process, URL) {
@@ -222,7 +253,7 @@ extension AdversarialSecurityMatrixTests {
     private func verifyDisconnectAndReconnectBatchProcessing(
         manager: ESManager, pidA: pid_t, pidB: pid_t, childB: Process
     ) throws {
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()

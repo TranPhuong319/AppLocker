@@ -63,7 +63,7 @@ struct AuditFixesRegressionTests {
     @Test("#2/#3 ESManager reconnect avoids dead/duplicate notifies and keeps same-PID auth")
     func reconnectAvoidsDeadDuplicatesAndSamePidInvalidation() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()
@@ -313,9 +313,7 @@ extension AuditFixesRegressionTests {
     func isMainAppAuditTokenRejectsPidVersionMismatch() {
         let manager = ESManager(isTesting: true)
         let mainPID: pid_t = 3096
-        var validToken = audit_token_t()
-        validToken.val.5 = UInt32(bitPattern: mainPID)
-        validToken.val.7 = 100
+        let validToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 100)
         var recycledToken = validToken
         recycledToken.val.7 = 101
 

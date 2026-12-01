@@ -32,8 +32,10 @@ extension ESManager: NSXPCListenerDelegate {
 
     private func validateIncomingConnection(_ connection: NSXPCConnection) -> Bool {
         #if DEBUG
-        return customConnectionValidator?(connection)
-            ?? CodeSignatureValidator.validateXPCConnection(connection)
+        return CodeSignatureValidator.validateXPCConnection(
+            connection,
+            requirement: connectionRequirementOverride ?? CodeSignatureValidator.mainAppRequirement
+        )
         #else
         return CodeSignatureValidator.validateXPCConnection(connection)
         #endif

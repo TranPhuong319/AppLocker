@@ -8,6 +8,7 @@
 import Darwin
 import EndpointSecurity
 import Foundation
+import Security
 import os
 
 final class ESManager: NSObject, @unchecked Sendable {
@@ -18,8 +19,7 @@ final class ESManager: NSObject, @unchecked Sendable {
     var lastKickstartedUID: uid_t?
     var guardianWatchdogDelay: Duration = .seconds(10)
     #if DEBUG
-    var customConnectionValidator: (@Sendable (NSXPCConnection) -> Bool)?
-    var telephonySignatureValidator: (@Sendable (String) -> Bool)?
+    var connectionRequirementOverride: SecRequirement?
     var guardianAgentRestarter: (@Sendable (uid_t) -> Void)?
     #endif
 

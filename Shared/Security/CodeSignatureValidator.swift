@@ -113,13 +113,16 @@ public enum CodeSignatureValidator: Sendable {
         return "Unknown (terminated or permission denied)"
     }
 
-    /// Validates an NSXPCConnection caller against the main app requirement.
-    public static func validateXPCConnection(_ connection: NSXPCConnection) -> Bool {
+    /// Validates an NSXPCConnection caller against the provided requirement (defaults to the main app requirement).
+    public static func validateXPCConnection(
+        _ connection: NSXPCConnection,
+        requirement: SecRequirement? = mainAppRequirement
+    ) -> Bool {
         let token = connection.auditToken
         let pid = connection.processIdentifier
 
-        // 1. Strict Code Signature Validation against Main App Requirement
-        guard validate(auditToken: token, requirement: mainAppRequirement) else {
+        // 1. Strict Code Signature Validation against SecRequirement
+        guard validate(auditToken: token, requirement: requirement) else {
             Logfile.esSecurity.error(
                 "[CodeSignValidator] XPC caller signature validation failed for PID \(pid, privacy: .public)"
             )
