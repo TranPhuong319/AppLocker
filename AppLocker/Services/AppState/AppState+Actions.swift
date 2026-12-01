@@ -10,6 +10,8 @@ import Foundation
 
 extension AppState {
     func toggleLockPopup(for apps: Set<String>, locking: Bool) {
+        guard !apps.isEmpty else { return }
+
         if locking {
             showingAddApp = false
         } else {
@@ -50,6 +52,7 @@ extension AppState {
     }
 
     @objc func lockSelectedApps() {
+        guard !selectedToLock.isEmpty else { return }
         toggleLockPopup(for: selectedToLock, locking: true)
     }
 
@@ -64,6 +67,7 @@ extension AppState {
     }
 
     @objc func unlockQueuedApps() {
+        guard !deleteQueue.isEmpty else { return }
         toggleLockPopup(for: deleteQueue, locking: false)
     }
 
