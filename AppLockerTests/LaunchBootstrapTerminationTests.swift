@@ -16,26 +16,32 @@ struct LaunchBootstrapTerminationTests {
         executablePath: String,
         arguments: [String],
         standardOutput: Pipe? = nil
-    ) throws -> (process: Process, reaped: Task<Void, Never>) {
+    ) throws -> (process: Process, exited: OSAllocatedUnfairLock<Bool>) {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: executablePath)
         proc.arguments = arguments
         if let standardOutput {
             proc.standardOutput = standardOutput
         }
-        try proc.run()
 
-        // Reap immediately on exit so POSIX zombies do not keep Darwin.kill(pid, 0) == 0.
-        nonisolated(unsafe) let targetProc = proc
-        let reaped = Task.detached(priority: .userInitiated) {
-            targetProc.waitUntilExit()
+        let exited = OSAllocatedUnfairLock(initialState: false)
+        proc.terminationHandler = { _ in exited.withLock { $0 = true } }
+        try proc.run()
+        try? standardOutput?.fileHandleForWriting.close()
+        return (proc, exited)
+    }
+
+    private func waitForExit(_ exited: OSAllocatedUnfairLock<Bool>) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !exited.withLock({ $0 }) && ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
         }
-        return (proc, reaped)
+        return exited.withLock { $0 }
     }
 
     @Test("terminateWithFallback exits cleanly on real SIGTERM without SIGKILL")
     func terminateWithFallbackExitsCleanlyOnTerm() async throws {
-        let (proc, reaped) = try spawnReapedProcess(
+        let (proc, exited) = try spawnReapedProcess(
             executablePath: "/bin/sleep",
             arguments: ["30"]
         )
@@ -49,7 +55,7 @@ struct LaunchBootstrapTerminationTests {
             pollInterval: .milliseconds(20)
         )
 
-        await reaped.value
+        #expect(await waitForExit(exited) == true)
         #expect(outcome == TerminationOutcome(timedOutTermPIDs: [], remainingAfterKillPIDs: []))
         #expect(proc.terminationReason == .uncaughtSignal)
         #expect(proc.terminationStatus == SIGTERM)
@@ -58,7 +64,7 @@ struct LaunchBootstrapTerminationTests {
     @Test("terminateWithFallback escalates to real SIGKILL when process traps SIGTERM")
     func terminateWithFallbackEscalatesToKillAfterTimeout() async throws {
         let readyPipe = Pipe()
-        let (proc, reaped) = try spawnReapedProcess(
+        let (proc, exited) = try spawnReapedProcess(
             executablePath: "/bin/sh",
             arguments: ["-c", "trap '' TERM; echo READY; exec /bin/sleep 30"],
             standardOutput: readyPipe
@@ -76,7 +82,7 @@ struct LaunchBootstrapTerminationTests {
             pollInterval: .milliseconds(20)
         )
 
-        await reaped.value
+        #expect(await waitForExit(exited) == true)
         #expect(outcome == TerminationOutcome(timedOutTermPIDs: [pid], remainingAfterKillPIDs: []))
         #expect(proc.terminationReason == .uncaughtSignal)
         #expect(proc.terminationStatus == SIGKILL)

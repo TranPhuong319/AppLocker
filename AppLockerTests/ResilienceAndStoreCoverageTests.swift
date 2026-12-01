@@ -165,18 +165,18 @@ struct ESXPCClientRequestsTests {
         client.connect()
         try await waitAsync { connected.withLock { $0 } }
 
-        let accessOK = await withCheckedContinuation { cont in
-            client.allowConfigAccess(getpid()) { cont.resume(returning: $0) }
-        }
-        #expect(accessOK == true)
+        let accessResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        client.allowConfigAccess(getpid()) { result in accessResult.withLock { $0 = result } }
+        try await waitAsync { accessResult.withLock { $0 != nil } }
+        #expect(accessResult.withLock { $0 } == true)
 
         client.updateLanguage("vi")
         try await waitAsync { manager.stateLock.withLock { manager.rawCurrentLanguage == "vi" } }
 
-        let batchOK = await withCheckedContinuation { cont in
-            client.processPendingApps(approvedPIDs: [], rejectedPIDs: []) { cont.resume(returning: $0) }
-        }
-        #expect(batchOK == true)
+        let batchResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+        client.processPendingApps(approvedPIDs: [], rejectedPIDs: []) { res in batchResult.withLock { $0 = res } }
+        try await waitAsync { batchResult.withLock { $0 != nil } }
+        #expect(batchResult.withLock { $0 } == true)
     }
 
     @Test("ESXPCClient+Requests short-circuits false when extension is not installed or retries exhaust")

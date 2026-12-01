@@ -327,13 +327,17 @@ extension XPCAuthenticationAndBatchTests {
         }
 
         server.notifyBlockedExec(name: "Safari", path: "/Applications/Safari.app", cdhash: "test_hash", pid: 7001)
-        while !AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }) {
+        let addDeadline = ContinuousClock.now + .seconds(2)
+        while !AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }),
+              ContinuousClock.now < addDeadline {
             await Task.yield()
         }
         #expect(AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }))
 
         server.notifyProcessExited(pid: 7001)
-        while AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }) {
+        let exitDeadline = ContinuousClock.now + .seconds(2)
+        while AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }),
+              ContinuousClock.now < exitDeadline {
             await Task.yield()
         }
         #expect(!AuthCoordinator.shared.pendingApps.contains(where: { $0.pid == 7001 }))
