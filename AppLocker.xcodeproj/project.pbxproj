@@ -47,6 +47,9 @@
 		E0C1900630B0000100E22661 /* AppState+MissingApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD77072F59E36600D46B31 /* AppState+MissingApps.swift */; };
 		E0C1900730B0000100E22661 /* AppState+AppPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD77032F59E36600D46B31 /* AppState+AppPicker.swift */; };
 		E0C1900830B0000100E22661 /* LogSelectionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A9143E309B725900E22661 /* LogSelectionManager.swift */; };
+		E0CF511E30BE5E95003E0E63 /* TouchBarStateSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */; };
+		E0CF511F30BE5E95003E0E63 /* TouchBarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD75A32F59E36600D46B31 /* TouchBarManager.swift */; };
+		E0CF512030BE5E95003E0E63 /* TouchBarItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD75A32F59E36600D46B32 /* TouchBarItems.swift */; };
 		E0D1900230C0000100E22661 /* AppDirectoryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D1900130C0000100E22661 /* AppDirectoryPolicy.swift */; };
 		E0D1900330C0000100E22661 /* AppDirectoryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D1900130C0000100E22661 /* AppDirectoryPolicy.swift */; };
 		E0D1900530C0000100E22661 /* AppDirectoryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0D1900430C0000100E22661 /* AppDirectoryPolicyTests.swift */; };
@@ -282,6 +285,7 @@
 		E0B1800430A0000100E22661 /* AppUpdaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdaterTests.swift; sourceTree = "<group>"; };
 		E0B42FFD30BAC15200044846 /* ResilienceAndStoreCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResilienceAndStoreCoverageTests.swift; sourceTree = "<group>"; };
 		E0C1900130B0000100E22661 /* PresentationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationStateTests.swift; sourceTree = "<group>"; };
+		E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchBarStateSyncTests.swift; sourceTree = "<group>"; };
 		E0D1900130C0000100E22661 /* AppDirectoryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDirectoryPolicy.swift; sourceTree = "<group>"; };
 		E0D1900430C0000100E22661 /* AppDirectoryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDirectoryPolicyTests.swift; sourceTree = "<group>"; };
 		E0EF51AA2E31558900161CAB /* AppLocker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppLocker.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -951,6 +955,7 @@
 				E0B42FFD30BAC15200044846 /* ResilienceAndStoreCoverageTests.swift */,
 				E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */,
 				E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */,
+				E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1326,6 +1331,9 @@
 				E0C1900230B0000100E22661 /* PresentationStateTests.swift in Sources */,
 				E0C1900330B0000100E22661 /* AppState.swift in Sources */,
 				E06543EA30B7492A00C8F40E /* ESXPCClientReconnectTests.swift in Sources */,
+				E0CF511E30BE5E95003E0E63 /* TouchBarStateSyncTests.swift in Sources */,
+				E0CF511F30BE5E95003E0E63 /* TouchBarManager.swift in Sources */,
+				E0CF512030BE5E95003E0E63 /* TouchBarItems.swift in Sources */,
 				E0C1900430B0000100E22661 /* AppState+Actions.swift in Sources */,
 				E0C1900530B0000100E22661 /* AppState+ListRefresh.swift in Sources */,
 				E0C1900630B0000100E22661 /* AppState+MissingApps.swift in Sources */,

@@ -9,6 +9,12 @@ import Foundation
 import Observation
 import SwiftUI
 
+extension Notification.Name {
+    static let appStateSelectedToLockDidChange = Notification.Name(
+        "com.TranPhuong319.AppLocker.selectedToLockDidChange"
+    )
+}
+
 @Observable
 @MainActor
 class AppState: NSObject, NSOpenSavePanelDelegate {
@@ -30,7 +36,11 @@ class AppState: NSObject, NSOpenSavePanelDelegate {
     var showingAddApp = false
     var showingDeleteQueue = false
     var showingMissingAppsSheet = false
-    var selectedToLock: Set<String> = []
+    var selectedToLock: Set<String> = [] {
+        didSet {
+            NotificationCenter.default.post(name: .appStateSelectedToLockDidChange, object: self)
+        }
+    }
     var deleteQueue: Set<String> = []
     var confirmedMissingApps: [InstalledApp] = []
     var showingLockingPopup = false

@@ -11,12 +11,25 @@ import AppKit
 final class TouchBarManager: NSObject {
     static let shared = TouchBarManager()
 
-    private let appState = AppState.shared
+    private let appState: AppState
     private weak var targetWindow: NSWindow?
+    private let addAppLockItems = NSHashTable<NSButtonTouchBarItem>.weakObjects()
     private nonisolated(unsafe) var sheetObserver: NSObjectProtocol?
     private var isObservingState = false
 
+    init(appState: AppState = .shared) {
+        self.appState = appState
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSelectionDidChange),
+            name: .appStateSelectedToLockDidChange,
+            object: appState
+        )
+    }
+
     deinit {
+        NotificationCenter.default.removeObserver(self)
         if let sheetObserver {
             NotificationCenter.default.removeObserver(sheetObserver)
         }
@@ -56,6 +69,18 @@ final class TouchBarManager: NSObject {
         sheetWindow.touchBar = makeTouchBar(for: appState.activeTouchBar)
     }
 
+    @objc private func handleSelectionDidChange(_ notification: Notification) {
+        syncAddAppLockButtons()
+    }
+
+    private func syncAddAppLockButtons() {
+        let isEnabled = !appState.selectedToLock.isEmpty
+        for item in addAppLockItems.allObjects {
+            item.isEnabled = isEnabled
+            (item.view as? NSButton)?.isEnabled = isEnabled
+        }
+    }
+
     private func applyCurrentTouchBar() {
         let type = appState.activeTouchBar
         _ = appState.confirmedMissingApps.isEmpty
@@ -63,9 +88,10 @@ final class TouchBarManager: NSObject {
         _ = appState.manager.isProtectionDisabled
 
         guard let targetWindow, targetWindow.isVisible else { return }
-        let touchBar = makeTouchBar(for: type)
-        targetWindow.touchBar = touchBar
-        targetWindow.attachedSheet?.touchBar = touchBar
+        targetWindow.touchBar = makeTouchBar(for: type)
+        if let sheet = targetWindow.attachedSheet {
+            sheet.touchBar = makeTouchBar(for: type)
+        }
     }
 }
 
@@ -199,9 +225,10 @@ extension TouchBarManager: NSTouchBarDelegate {
             action: #selector(AppState.lockSelectedApps),
             bezelColor: .controlAccentColor
         )
-        observeOnMainActor(owner: lockItem) { barItem in
-            barItem.isEnabled = !AppState.shared.selectedToLock.isEmpty
-        }
+        let isEnabled = !appState.selectedToLock.isEmpty
+        lockItem.isEnabled = isEnabled
+        (lockItem.view as? NSButton)?.isEnabled = isEnabled
+        addAppLockItems.add(lockItem)
         return makeGroupItem(identifier: identifier, splitLeading: true, items: [
             makeButtonItem(
                 idSuffix: "addAppOther",
@@ -217,7 +244,7 @@ extension TouchBarManager: NSTouchBarDelegate {
         ])
     }
 
-    private func makeTouchBar(for type: AppState.TouchBarType) -> NSTouchBar {
+    func makeTouchBar(for type: AppState.TouchBarType) -> NSTouchBar {
         let touchBar = NSTouchBar()
         touchBar.delegate = self
 
