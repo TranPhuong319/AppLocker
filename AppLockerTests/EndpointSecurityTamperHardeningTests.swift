@@ -13,17 +13,6 @@ import Testing
 
 @Suite("EndpointSecurity Hardening, Config Monitoring & Migration Tests", .serialized)
 struct EndpointSecurityTamperHardeningTests {
-    private func makeAuditToken(pid: pid_t, pidversion: Int32, uid: uid_t = 501) -> audit_token_t {
-        var token = audit_token_t()
-        token.val.1 = uid
-        token.val.2 = getgid()
-        token.val.3 = uid
-        token.val.4 = getgid()
-        token.val.5 = UInt32(bitPattern: pid)
-        token.val.7 = UInt32(bitPattern: pidversion)
-        return token
-    }
-
     @Test("ESTamper isAuthorized rejects PID-recycled process whose pidversion mismatches authenticatedMainAppPID")
     func isAuthorizedRejectsPidVersionMismatch() {
         let manager = ESManager(isTesting: true)
@@ -34,7 +23,7 @@ struct EndpointSecurityTamperHardeningTests {
         }
 
         let targetPath = "/Users/Shared/AppLocker/501/config.plist"
-        let staleToken = makeAuditToken(pid: mainPID, pidversion: 101, uid: 501)
+        let staleToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 101, uid: 501)
         let (denyValve, denyResp) = EndpointSecurityTestSupport.makeTestValve(eventType: ES_EVENT_TYPE_AUTH_OPEN)
         manager.evaluateFileAuth(
             context: FileAuthEventContext(
@@ -49,7 +38,7 @@ struct EndpointSecurityTamperHardeningTests {
         #expect(denyResp.lastResult == ES_AUTH_RESULT_DENY)
         #expect(denyResp.lastCache == false)
 
-        let validToken = makeAuditToken(pid: mainPID, pidversion: 100, uid: 501)
+        let validToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 100, uid: 501)
         let (allowValve, allowResp) = EndpointSecurityTestSupport.makeTestValve(eventType: ES_EVENT_TYPE_AUTH_OPEN)
         manager.evaluateFileAuth(
             context: FileAuthEventContext(
@@ -72,7 +61,9 @@ struct EndpointSecurityTamperHardeningTests {
         }
 
         let untrustedPID: pid_t = 88_777
-        let untrustedToken = makeAuditToken(pid: untrustedPID, pidversion: 1, uid: 501)
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(
+            pid: untrustedPID, pidversion: 1, uid: 501
+        )
         let vectors: [FileAuthEventContext] = [
             FileAuthEventContext(
                 eventType: ES_EVENT_TYPE_AUTH_RENAME,
@@ -124,7 +115,7 @@ struct EndpointSecurityTamperHardeningTests {
             manager.authenticatedMainAppPID = mainPID
             manager.authenticatedMainAppPIDVersion = 200
         }
-        let mainToken = makeAuditToken(pid: mainPID, pidversion: 200, uid: 501)
+        let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 200, uid: 501)
 
         // Even authenticated non-root main app cannot unlink /Users/Shared/AppLocker root or unknown non-UID paths
         for blockedPath in ["/Users/Shared/AppLocker", "/Users/Shared/AppLocker/arbitrary_file"] {
@@ -157,7 +148,7 @@ struct EndpointSecurityTamperHardeningTests {
         #expect(legacyAllowResp.lastResult == ES_AUTH_RESULT_ALLOW)
 
         // Untrusted caller cannot remove legacy config.plist
-        let untrustedToken = makeAuditToken(pid: 44_447, pidversion: 1, uid: 501)
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: 44_447, pidversion: 1, uid: 501)
         let (legacyDenyValve, legacyDenyResp) = EndpointSecurityTestSupport.makeTestValve(
             eventType: ES_EVENT_TYPE_AUTH_UNLINK
         )
@@ -298,14 +289,16 @@ struct DebugTamperBypassTests {
         #expect(manager.isDebugTamperBypassed == false)
 
         let mainPID: pid_t = 44_446
-        let mainToken = makeTestAuditToken(pid: mainPID, pidversion: 100, uid: 501)
+        let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 100, uid: 501)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainPID
             manager.authenticatedMainAppPIDVersion = 100
         }
 
         let untrustedPID: pid_t = 88_778
-        let untrustedToken = makeTestAuditToken(pid: untrustedPID, pidversion: 1, uid: 501)
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(
+            pid: untrustedPID, pidversion: 1, uid: 501
+        )
         let main = (pid: mainPID, token: mainToken)
         let untrusted = (pid: untrustedPID, token: untrustedToken)
 
@@ -352,17 +345,6 @@ struct DebugTamperBypassTests {
         )
         #expect(sigResp.lastResult == expected)
         #expect(sigResp.lastCache == false)
-    }
-
-    private func makeTestAuditToken(pid: pid_t, pidversion: Int32, uid: uid_t) -> audit_token_t {
-        var token = audit_token_t()
-        token.val.1 = uid
-        token.val.2 = getgid()
-        token.val.3 = uid
-        token.val.4 = getgid()
-        token.val.5 = UInt32(bitPattern: pid)
-        token.val.7 = UInt32(bitPattern: pidversion)
-        return token
     }
 }
 #endif

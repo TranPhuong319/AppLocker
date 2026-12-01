@@ -15,7 +15,7 @@ struct CodeSignatureAndCDHashTests {
 
     private static let selfSignedCertSHA1 = "DE0CAD38FCD90BF4E60BD946A23C9C13DEA878F8"
 
-    private func compileAndSignHelperBinary(
+    private func makeSignedSleepBinary(
         identifier: String,
         signIdentity: String
     ) throws -> (binaryURL: URL, tempDir: URL) {
@@ -23,23 +23,8 @@ struct CodeSignatureAndCDHashTests {
             .appendingPathComponent("AppLockerSigTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-        let sourceURL = tempDir.appendingPathComponent("helper.c")
-        let binaryURL = tempDir.appendingPathComponent("helper_bin")
-        let cSource = """
-        #include <unistd.h>
-        int main(void) {
-            sleep(5);
-            return 0;
-        }
-        """
-        try cSource.write(to: sourceURL, atomically: true, encoding: .utf8)
-
-        let clang = Process()
-        clang.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
-        clang.arguments = ["-O0", sourceURL.path, "-o", binaryURL.path]
-        try clang.run()
-        clang.waitUntilExit()
-        #expect(clang.terminationStatus == 0)
+        let binaryURL = tempDir.appendingPathComponent("sleep_sig_bin")
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: binaryURL)
 
         let codesign = Process()
         codesign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
@@ -59,6 +44,7 @@ struct CodeSignatureAndCDHashTests {
     private func spawnAndFetchAuditToken(binaryURL: URL) throws -> (Process, audit_token_t) {
         let proc = Process()
         proc.executableURL = binaryURL
+        proc.arguments = ["5"]
         try proc.run()
 
         let token = ESManager.auditToken(for: proc.processIdentifier)
@@ -71,7 +57,7 @@ struct CodeSignatureAndCDHashTests {
 
     @Test("Binary signed with DE0CAD38... + com.TranPhuong319.AppLocker passes both requirements")
     func mainAppSignedBinaryPassesBothRequirements() throws {
-        let (binaryURL, tempDir) = try compileAndSignHelperBinary(
+        let (binaryURL, tempDir) = try makeSignedSleepBinary(
             identifier: "com.TranPhuong319.AppLocker",
             signIdentity: Self.selfSignedCertSHA1
         )
@@ -98,7 +84,7 @@ struct CodeSignatureAndCDHashTests {
 
     @Test("Binary signed with DE0CAD38... + com.TranPhuong319.Helper fails mainAppRequirement but passes projectRoot")
     func helperSignedBinaryFailsMainAppButPassesProjectRoot() throws {
-        let (binaryURL, tempDir) = try compileAndSignHelperBinary(
+        let (binaryURL, tempDir) = try makeSignedSleepBinary(
             identifier: "com.TranPhuong319.Helper",
             signIdentity: Self.selfSignedCertSHA1
         )
@@ -125,7 +111,7 @@ struct CodeSignatureAndCDHashTests {
 
     @Test("Ad-hoc signed binary (--sign -) fails both mainAppRequirement and projectRootRequirement")
     func adHocSignedBinaryFailsBothRequirements() throws {
-        let (binaryURL, tempDir) = try compileAndSignHelperBinary(
+        let (binaryURL, tempDir) = try makeSignedSleepBinary(
             identifier: "com.TranPhuong319.AppLocker",
             signIdentity: "-"
         )
@@ -152,7 +138,7 @@ struct CodeSignatureAndCDHashTests {
 
     @Test("cdHash(for:) extracts 40-char hex CDHash matching /usr/bin/codesign -dvvv output")
     func cdHashExtractionMatchesCodesignOutput() throws {
-        let (binaryURL, tempDir) = try compileAndSignHelperBinary(
+        let (binaryURL, tempDir) = try makeSignedSleepBinary(
             identifier: "com.TranPhuong319.AppLocker",
             signIdentity: Self.selfSignedCertSHA1
         )
@@ -180,35 +166,42 @@ struct CodeSignatureAndCDHashTests {
 @Suite("Adversarial Security & Tamper Matrix Tests", .serialized)
 struct AdversarialSecurityMatrixTests {
     @Test("Spoofed updater or installer without root certificate is denied overwriting AppLocker.app or ESExtension")
-    func spoofedUpdaterDeniedOverwritingAppAndSystemExtension() {
+    func spoofedUpdaterDeniedOverwritingAppAndSystemExtension() throws {
+        let (spoofProc, tempDir) = try EndpointSecurityTestSupport.spawnTemporarySleepProcess()
+        let spoofPID = spoofProc.processIdentifier
+        defer {
+            kill(spoofPID, SIGKILL)
+            kill(spoofPID, SIGCONT)
+            spoofProc.waitUntilExit()
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
         let manager = ESManager(isTesting: true)
-        let fakeUpdaterPID: pid_t = 66_666
-        var fakeToken = audit_token_t()
-        fakeToken.val.5 = UInt32(bitPattern: fakeUpdaterPID)
+        let realSpoofToken = try #require(ESManager.auditToken(for: spoofPID))
         let sysExtBinary = "/Applications/AppLocker.app/Contents/Library/SystemExtensions/"
             + "com.TranPhuong319.AppLocker.ESExtension.systemextension/Contents/MacOS/ESExtension"
 
         let attackVectors: [FileAuthEventContext] = [
             FileAuthEventContext(
-                eventType: ES_EVENT_TYPE_AUTH_RENAME, processPID: fakeUpdaterPID,
-                processAuditToken: fakeToken, signingID: "org.sparkle-project.Sparkle.Autoupdate",
+                eventType: ES_EVENT_TYPE_AUTH_RENAME, processPID: spoofPID,
+                processAuditToken: realSpoofToken, signingID: "org.sparkle-project.Sparkle.Autoupdate",
                 primaryPath: "/tmp/SpoofedUpdate/AppLocker.app", isRenameToNewPath: true,
                 renameNewDir: "/Applications", renameNewFilename: "AppLocker.app"
             ),
             FileAuthEventContext(
-                eventType: ES_EVENT_TYPE_AUTH_RENAME, processPID: fakeUpdaterPID,
-                processAuditToken: fakeToken, signingID: "com.TranPhuong319.AppLocker",
+                eventType: ES_EVENT_TYPE_AUTH_RENAME, processPID: spoofPID,
+                processAuditToken: realSpoofToken, signingID: "com.TranPhuong319.AppLocker",
                 primaryPath: "/tmp/SpoofedUpdate/AppLocker.app",
                 secondaryPath: "/Applications/AppLocker.app", isRenameToNewPath: false
             ),
             FileAuthEventContext(
-                eventType: ES_EVENT_TYPE_AUTH_UNLINK, processPID: fakeUpdaterPID,
-                processAuditToken: fakeToken, signingID: "com.TranPhuong319.AppLocker",
+                eventType: ES_EVENT_TYPE_AUTH_UNLINK, processPID: spoofPID,
+                processAuditToken: realSpoofToken, signingID: "com.TranPhuong319.AppLocker",
                 primaryPath: sysExtBinary
             ),
             FileAuthEventContext(
-                eventType: ES_EVENT_TYPE_AUTH_OPEN, processPID: fakeUpdaterPID,
-                processAuditToken: fakeToken, signingID: "com.TranPhuong319.AppLocker",
+                eventType: ES_EVENT_TYPE_AUTH_OPEN, processPID: spoofPID,
+                processAuditToken: realSpoofToken, signingID: "com.TranPhuong319.AppLocker",
                 primaryPath: sysExtBinary, openFlags: 0x00000002 | Int32(O_TRUNC)
             )
         ]
@@ -267,7 +260,8 @@ struct AdversarialSecurityMatrixTests {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
-        let (uidA, uidB): (uid_t, uid_t) = (501, 502)
+        let uidA = getuid()
+        let uidB: uid_t = (uidA == 502) ? 501 : 502
         // 1. Corrupted binary plist fails closed without crashing
         let corruptURL = UserConfig.configURL(for: 999, baseDirectoryURL: tempDir)
         try FileManager.default.createDirectory(
@@ -293,13 +287,13 @@ struct AdversarialSecurityMatrixTests {
         defaults.set(-500, forKey: "batchAuthCountdownSeconds")
         #expect(storeA.load().isDisabled == false && storeA.load().autoLockTimeoutMinutes == 10)
 
-        verifyMultiUidAndTelephonySpoof(tempDir: tempDir, uidA: uidA, uidB: uidB, defaults: defaults)
+        try verifyMultiUidAndTelephonySpoof(tempDir: tempDir, uidA: uidA, uidB: uidB, defaults: defaults)
     }
 
     @MainActor
     private func verifyMultiUidAndTelephonySpoof(
         tempDir: URL, uidA: uid_t, uidB: uid_t, defaults: UserDefaults
-    ) {
+    ) throws {
         let manager = ESManager(isTesting: true, baseConfigDirectoryURL: tempDir)
         manager.loadInitialConfigSync()
         let hashHex = "1122334455667788990011223344556677889900"
@@ -313,8 +307,12 @@ struct AdversarialSecurityMatrixTests {
             cdhashHex: hashHex, signingID: "com.apple.Notes", uid: uidB
         ) == false)
 
+        let faceTimeExec = "/System/Applications/FaceTime.app/Contents/MacOS/FaceTime"
+        try #require(FileManager.default.fileExists(atPath: faceTimeExec))
         manager.stateLock.withLock { manager.isIncomingCallActive = true }
-        manager.telephonySignatureValidator = { _ in false }
+        #expect(manager.isAllowedIncomingCall(
+            signingID: "com.apple.FaceTime", path: faceTimeExec, uid: uidA
+        ) == true)
         #expect(manager.isAllowedIncomingCall(
             signingID: "com.apple.FaceTime", path: "/tmp/FakeFaceTime.app/Contents/MacOS/FaceTime", uid: uidA
         ) == false)
@@ -328,11 +326,27 @@ struct AdversarialSecurityMatrixTests {
         coordinator.stopCountdownTimer()
 
         // 4. Verify ESTamper enforces per-UID isolation even for an authenticated Main App PID (with 0o777 folders)
-        let authPID: pid_t = 44_444
-        var tokenUIDA = audit_token_t()
-        tokenUIDA.val.1 = uidA // euid = 501
-        tokenUIDA.val.5 = UInt32(bitPattern: authPID)
-        manager.processIDLock.withLock { manager.authenticatedMainAppPID = authPID }
+        try verifyCrossUidFileIsolation(manager: manager, uidA: uidA, uidB: uidB)
+    }
+
+    private func verifyCrossUidFileIsolation(
+        manager: ESManager,
+        uidA: uid_t,
+        uidB: uid_t
+    ) throws {
+        let (authProc, sleepTempDir) = try EndpointSecurityTestSupport.spawnTemporarySleepProcess()
+        let authPID = authProc.processIdentifier
+        defer {
+            kill(authPID, SIGKILL)
+            kill(authPID, SIGCONT)
+            authProc.waitUntilExit()
+            try? FileManager.default.removeItem(at: sleepTempDir)
+        }
+        let tokenUIDA = try #require(ESManager.auditToken(for: authPID))
+        manager.processIDLock.withLock {
+            manager.authenticatedMainAppPID = authPID
+            manager.authenticatedMainAppPIDVersion = audit_token_to_pidversion(tokenUIDA)
+        }
 
         let ownWriteCtx = FileAuthEventContext(
             eventType: ES_EVENT_TYPE_AUTH_OPEN, processPID: authPID, processAuditToken: tokenUIDA,

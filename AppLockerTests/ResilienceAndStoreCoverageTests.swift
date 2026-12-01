@@ -17,7 +17,7 @@ struct GuardianExitAndAuthTests {
     @Test("Pending process exit removes record and notifies main app over XPC")
     func pendingExitNotifiesMainApp() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()
@@ -97,7 +97,7 @@ struct GuardianExitAndAuthTests {
     @Test("ESManager+Auth refreshes pending watchdog and rejects unauthenticated requests")
     func refreshWatchdogAndRejectUnauthenticated() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()
@@ -152,7 +152,7 @@ struct ESXPCClientRequestsTests {
     @Test("ESXPCClient+Requests sends allowConfigAccess, processPendingApps, and updateLanguage")
     func xpcRequestsSucceedOverLiveConnection() async throws {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()

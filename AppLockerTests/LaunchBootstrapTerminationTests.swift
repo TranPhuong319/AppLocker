@@ -5,61 +5,98 @@
 //  Created by Doe Phương on 30/11/26.
 //
 
+import Darwin
 import Foundation
 import os
 import Testing
 
 @Suite("Launch Bootstrap Termination Fallback Tests")
 struct LaunchBootstrapTerminationTests {
-    @Test("terminateWithFallback exits cleanly on SIGTERM without SIGKILL")
-    func terminateWithFallbackExitsCleanlyOnTerm() async {
-        let probe = TerminationProbeState(alivePIDs: [9166])
-        let outcome = await LaunchBootstrapPolicy.terminateWithFallback(
-            pids: [9166],
-            termAttempts: 5,
-            killAttempts: 3,
-            hooks: probe.makeHooks(killOnTerm: true, killOnKill: true)
-        )
+    private func spawnReapedProcess(
+        executablePath: String,
+        arguments: [String],
+        standardOutput: Pipe? = nil
+    ) throws -> (process: Process, reaped: Task<Void, Never>) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: executablePath)
+        proc.arguments = arguments
+        if let standardOutput {
+            proc.standardOutput = standardOutput
+        }
+        try proc.run()
 
-        let snap = probe.snapshot
-        #expect(outcome == TerminationOutcome(timedOutTermPIDs: [], remainingAfterKillPIDs: []))
-        #expect(snap.termCalls == [9166])
-        #expect(snap.killCalls.isEmpty)
-        #expect(snap.sleepCount == 1)
+        // Reap immediately on exit so POSIX zombies do not keep Darwin.kill(pid, 0) == 0.
+        nonisolated(unsafe) let targetProc = proc
+        let reaped = Task.detached(priority: .userInitiated) {
+            targetProc.waitUntilExit()
+        }
+        return (proc, reaped)
     }
 
-    @Test("terminateWithFallback escalates to SIGKILL after SIGTERM timeout")
-    func terminateWithFallbackEscalatesToKillAfterTimeout() async {
-        let probe = TerminationProbeState(alivePIDs: [9166])
+    @Test("terminateWithFallback exits cleanly on real SIGTERM without SIGKILL")
+    func terminateWithFallbackExitsCleanlyOnTerm() async throws {
+        let (proc, reaped) = try spawnReapedProcess(
+            executablePath: "/bin/sleep",
+            arguments: ["30"]
+        )
+        let pid = proc.processIdentifier
+        defer { Darwin.kill(pid, SIGKILL) }
+
         let outcome = await LaunchBootstrapPolicy.terminateWithFallback(
-            pids: [9166],
-            termAttempts: 3,
-            killAttempts: 3,
-            hooks: probe.makeHooks(killOnTerm: false, killOnKill: true)
+            pids: [pid],
+            termAttempts: 25,
+            killAttempts: 5,
+            pollInterval: .milliseconds(20)
         )
 
-        let snap = probe.snapshot
-        #expect(outcome == TerminationOutcome(timedOutTermPIDs: [9166], remainingAfterKillPIDs: []))
-        #expect(snap.termCalls == [9166])
-        #expect(snap.killCalls == [9166])
-        #expect(snap.sleepCount == 4)
+        await reaped.value
+        #expect(outcome == TerminationOutcome(timedOutTermPIDs: [], remainingAfterKillPIDs: []))
+        #expect(proc.terminationReason == .uncaughtSignal)
+        #expect(proc.terminationStatus == SIGTERM)
     }
 
-    @Test("terminateWithFallback skips PIDs that already exited")
-    func terminateWithFallbackSkipsAlreadyExitedPID() async {
-        let probe = TerminationProbeState(alivePIDs: [])
+    @Test("terminateWithFallback escalates to real SIGKILL when process traps SIGTERM")
+    func terminateWithFallbackEscalatesToKillAfterTimeout() async throws {
+        let readyPipe = Pipe()
+        let (proc, reaped) = try spawnReapedProcess(
+            executablePath: "/bin/sh",
+            arguments: ["-c", "trap '' TERM; echo READY; exec /bin/sleep 30"],
+            standardOutput: readyPipe
+        )
+        let pid = proc.processIdentifier
+        defer { Darwin.kill(pid, SIGKILL) }
+
+        let readyData = readyPipe.fileHandleForReading.readData(ofLength: 6)
+        #expect(String(data: readyData, encoding: .utf8)?.contains("READY") == true)
+
         let outcome = await LaunchBootstrapPolicy.terminateWithFallback(
-            pids: [9166],
+            pids: [pid],
             termAttempts: 3,
-            killAttempts: 3,
-            hooks: probe.makeHooks(killOnTerm: true, killOnKill: true)
+            killAttempts: 25,
+            pollInterval: .milliseconds(20)
         )
 
-        let snap = probe.snapshot
+        await reaped.value
+        #expect(outcome == TerminationOutcome(timedOutTermPIDs: [pid], remainingAfterKillPIDs: []))
+        #expect(proc.terminationReason == .uncaughtSignal)
+        #expect(proc.terminationStatus == SIGKILL)
+    }
+
+    @Test("terminateWithFallback skips real PID that already exited")
+    func terminateWithFallbackSkipsAlreadyExitedPID() async throws {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try proc.run()
+        proc.waitUntilExit()
+
+        let outcome = await LaunchBootstrapPolicy.terminateWithFallback(
+            pids: [proc.processIdentifier],
+            termAttempts: 3,
+            killAttempts: 3,
+            pollInterval: .milliseconds(10)
+        )
+
         #expect(outcome == TerminationOutcome(timedOutTermPIDs: [], remainingAfterKillPIDs: []))
-        #expect(snap.termCalls.isEmpty)
-        #expect(snap.killCalls.isEmpty)
-        #expect(snap.sleepCount == 0)
     }
 
     @Test("terminateWithFallback reports remaining PIDs if still alive after SIGKILL")
@@ -69,7 +106,7 @@ struct LaunchBootstrapTerminationTests {
             pids: [9166],
             termAttempts: 2,
             killAttempts: 2,
-            hooks: probe.makeHooks(killOnTerm: false, killOnKill: false)
+            hooks: probe.makeUnkillableHooks()
         )
 
         let snap = probe.snapshot
@@ -94,23 +131,13 @@ private final class TerminationProbeState: Sendable {
         self.lock = OSAllocatedUnfairLock(initialState: Snapshot(alivePIDs: alivePIDs))
     }
 
-    func makeHooks(killOnTerm: Bool, killOnKill: Bool) -> ProcessTerminationHooks {
+    func makeUnkillableHooks() -> ProcessTerminationHooks {
         ProcessTerminationHooks(
             sendTerm: { [self] pid in
-                lock.withLock { state in
-                    state.termCalls.append(pid)
-                    if killOnTerm {
-                        state.alivePIDs.remove(pid)
-                    }
-                }
+                lock.withLock { $0.termCalls.append(pid) }
             },
             sendKill: { [self] pid in
-                lock.withLock { state in
-                    state.killCalls.append(pid)
-                    if killOnKill {
-                        state.alivePIDs.remove(pid)
-                    }
-                }
+                lock.withLock { $0.killCalls.append(pid) }
             },
             isAlive: { [self] pid in
                 lock.withLock { $0.alivePIDs.contains(pid) }

@@ -27,7 +27,7 @@ struct XPCAuthenticationAndBatchTests {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let manager = ESManager(isTesting: true, baseConfigDirectoryURL: tempDir)
-        manager.customConnectionValidator = { audit_token_to_pid($0.auditToken) == getpid() }
+        manager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager
         listener.resume()
@@ -71,10 +71,9 @@ struct XPCAuthenticationAndBatchTests {
         return resultBox.withLock { $0 }
     }
 
-    @Test("XPC listener rejects connection when customConnectionValidator denies signature")
+    @Test("XPC listener rejects connection when client fails mainAppRequirement signature validation")
     func xpcConnectionRejectedWhenSignatureValidatorFails() {
         let manager = ESManager(isTesting: true)
-        manager.customConnectionValidator = { _ in false }
 
         let listener = NSXPCListener.anonymous()
         listener.delegate = manager

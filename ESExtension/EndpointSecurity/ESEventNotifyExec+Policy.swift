@@ -124,25 +124,14 @@ extension ESManager {
             || path.contains("/FaceTime.app/") || path.contains("/Phone.app/")
         guard isTelephonyApp else { return false }
 
-        #if DEBUG
-        let (userAllowsIncoming, isRinging, customValidator) = stateLock.withLock {
-            (self.allowIncomingCallsByUID[uid] ?? true, self.isIncomingCallActive, self.telephonySignatureValidator)
-        }
-        #else
         let (userAllowsIncoming, isRinging) = stateLock.withLock {
             (self.allowIncomingCallsByUID[uid] ?? true, self.isIncomingCallActive)
         }
-        #endif
         guard userAllowsIncoming else { return false }
 
         let isCallActive = isRinging || isSharingActivityLevelPhoneCall()
         guard isCallActive else { return false }
 
-        #if DEBUG
-        if let customValidator {
-            return customValidator(path)
-        }
-        #endif
         return isValidAppleTelephonyBinary(path: path)
     }
 

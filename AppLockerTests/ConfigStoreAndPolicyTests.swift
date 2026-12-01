@@ -203,19 +203,17 @@ extension ConfigStoreAndPolicyTests {
             proc.waitUntilExit()
         }
 
-        let uid = getuid()
-        var token = audit_token_t()
-        token.val.5 = UInt32(bitPattern: childPID)
-        token.val.1 = uid
+        let token = try #require(ESManager.auditToken(for: childPID))
+        let uid = audit_token_to_euid(token)
 
         let manager = ESManager(isTesting: true, baseConfigDirectoryURL: env.tempDir)
-        let faceTimeExec = "/System/Volumes/Data/System/Applications/FaceTime.app/Contents/MacOS/FaceTime"
+        let faceTimeExec = "/System/Applications/FaceTime.app/Contents/MacOS/FaceTime"
+        try #require(FileManager.default.fileExists(atPath: faceTimeExec))
         manager.stateLock.withLock {
             manager.lockedBundlePaths[uid] = ["/System/Applications/FaceTime.app"]
             manager.allowIncomingCallsByUID[uid] = true
             manager.isIncomingCallActive = true
         }
-        manager.telephonySignatureValidator = { path in path.contains("FaceTime.app") }
 
         let callCtx = ExecEventContext(
             targetPID: childPID, targetAuditToken: token, uid: uid,

@@ -141,7 +141,7 @@ extension EndpointSecurityProtectionTests {
 
         manager.pendingPIDLock.withLock {
             manager.pendingVerificationProcesses[fakePID] = ESManager.PendingProcessRecord(
-                token: makeAuditToken(pid: fakePID, uid: uid),
+                token: EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: fakePID, uid: uid),
                 notification: notif,
                 registeredAt: oldInstant
             )
@@ -184,7 +184,7 @@ extension EndpointSecurityProtectionTests {
     func evaluateAuthSignalDeniesHostileSignalsTargetingAppLocker() {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
-        let token = makeAuditToken(pid: mainAppPID, pidversion: 100)
+        let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
 
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainAppPID
@@ -213,7 +213,7 @@ extension EndpointSecurityProtectionTests {
     func evaluateAuthSignalDeniesActivityMonitorTargetingAppLocker() {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
-        let token = makeAuditToken(pid: mainAppPID, pidversion: 100)
+        let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainAppPID
             manager.authenticatedMainAppPIDVersion = 100
@@ -233,10 +233,10 @@ extension EndpointSecurityProtectionTests {
     }
 
     @Test("evaluateAuthSignal denies unauthorized SIGKILL targeting ESExtension getpid()")
-    func evaluateAuthSignalDeniesHostileSignalTargetingExtension() {
+    func evaluateAuthSignalDeniesHostileSignalTargetingExtension() throws {
         let manager = ESManager(isTesting: true)
         let extPID = getpid()
-        let token = makeAuditToken(pid: extPID, pidversion: 100)
+        let token = try #require(ESManager.selfAuditToken())
         let (valve, responder) = EndpointSecurityTestSupport.makeTestValve(
             eventType: ES_EVENT_TYPE_AUTH_SIGNAL
         )
@@ -253,7 +253,7 @@ extension EndpointSecurityProtectionTests {
     func evaluateAuthSignalAllowsAutonomousLaunchdDuringShutdown() {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
-        let token = makeAuditToken(pid: mainAppPID, pidversion: 100)
+        let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainAppPID
             manager.authenticatedMainAppPIDVersion = 100
@@ -274,7 +274,7 @@ extension EndpointSecurityProtectionTests {
     func evaluateAuthSignalAllowsSelfSignalingAndBenignSignals() {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
-        let token = makeAuditToken(pid: mainAppPID, pidversion: 100)
+        let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainAppPID
             manager.authenticatedMainAppPIDVersion = 100
@@ -296,14 +296,14 @@ extension EndpointSecurityProtectionTests {
     func authSignalSafetyValveDuplicateFilteringAndDeadlineTiming() {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
-        let token = makeAuditToken(pid: mainAppPID, pidversion: 100)
+        let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainAppPID
             manager.authenticatedMainAppPIDVersion = 100
             manager.lastKnownMainAppPID = mainAppPID
         }
 
-        let recycledMainToken = makeAuditToken(pid: mainAppPID, pidversion: 101)
+        let recycledMainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 101)
         #expect(manager.isMainAppTarget(targetPid: mainAppPID, targetToken: recycledMainToken) == false)
 
         let budget = ESClientObject.computeDeadlineBudget(nanosUntilDeadline: 15_000_000_000)
@@ -326,8 +326,8 @@ extension EndpointSecurityProtectionTests {
     func extremeAdversarialSignalMatrixAndConcurrencyStorm() async {
         let manager = ESManager(isTesting: true)
         let (mainPID, pendingPID): (pid_t, pid_t) = (3096, 7777)
-        let mainToken = makeAuditToken(pid: mainPID, pidversion: Int32.max)
-        let pendingToken = makeAuditToken(pid: pendingPID, pidversion: 42)
+        let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: Int32.max)
+        let pendingToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: pendingPID, pidversion: 42)
         manager.processIDLock.withLock {
             manager.authenticatedMainAppPID = mainPID
             manager.authenticatedMainAppPIDVersion = Int32.max
