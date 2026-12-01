@@ -20,6 +20,7 @@ Run `swiftlint lint --strict`, verify the `AppLocker` target builds (`BuildProje
    `xcodebuild test -scheme AppLocker -destination 'platform=macOS' -enableThreadSanitizer YES -only-testing:AppLockerTests`
 3. **ASan + UBSan** (never combine with TSan):
    `xcodebuild test -scheme AppLocker -destination 'platform=macOS' -enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES -only-testing:AppLockerTests`
+   - **Swift Testing `-only-testing` Granularity**: Filter at the Suite/Struct level (`-only-testing:AppLockerTests/<StructName>`); appending a `@Test` function name runs `0 tests` in `xcodebuild`.
 
 ## 2. Instruments (`xctrace`) & Live Memory / Log Tools
 
@@ -43,3 +44,10 @@ Run `swiftlint lint --strict`, verify the `AppLocker` target builds (`BuildProje
 - **`AppLockerTests` Target Membership (No `@testable import AppLocker`)**: `AppLockerTests` compiles selected source files directly via `project.pbxproj` rather than importing the app module. Before referencing any app symbol in a test, verify its file is a member of `AppLockerTests` (do not pull `AppDelegate`-coupled files into `AppLockerTests`), and always add new test files with `XcodeWrite` so target membership stays synced.
 - **Unresumed `ESXPCClient` Connections**: `connectionFactory` passed to `ESXPCClientConfiguration` MUST return an unresumed `NSXPCConnection` (`ESXPCClient.attemptConnect()` calls `conn.resume()`; resuming twice crashes `xctest`).
 - **Deterministic Async Assertions**: Under `TSan`/`ASan+UBSan`, poll for concrete post-operation state (e.g., expected item content) instead of `Task.yield()` or `!store.isLoading` after unstructured `Task` launches like `reload()`.
+- **Prefer Real System APIs Over Debug Bypasses**:
+  - For XPC signature tests, inject `ESManager.connectionRequirementOverride = try EndpointSecurityTestSupport.selfDesignatedRequirement()` (`SecCodeCopySelf` -> `SecCodeCopyStaticCode` -> `SecCodeCopyDesignatedRequirement`) for accept cases and leave `nil` (`mainAppRequirement`) for reject cases instead of closure mocks.
+  - Validate Apple Telephony against `/System/Applications/FaceTime.app/Contents/MacOS/FaceTime` (SSV has no `/System/Volumes/Data/System/Applications/...` mirror), and build signed helper binaries by copying `/bin/sleep` + `codesign --force` rather than invoking `/usr/bin/clang`.
+  - Prefer `ESManager.selfAuditToken()` or `ESManager.auditToken(for:)` on spawned `/bin/sleep` processes over manual `audit_token_t` structs; use `EndpointSecurityTestSupport.makeSyntheticAuditToken(...)` only for dead PIDs, cross-UID isolation, or recycled `pidversion`s. Tests asserting `isPathAllowedForUID` must use a spawned child PID (`!= getpid()`), because `ESEventAuthFile.isAuthorized` short-circuits `getpid()` to allow.
+- **Real `Process` Termination & `OSLogStore` Runner Limits**:
+  - When testing `LaunchBootstrapPolicy.terminateWithFallback` / `Darwin.kill(pid, 0)` on child `Process`es, reap asynchronously via `Task.detached { targetProc.waitUntilExit() }` (`DispatchGroup.wait()` is unavailable in Swift 6 `async` contexts) so zombies do not keep `kill(pid, 0) == 0`, and await a `Pipe` `READY` signal before sending `SIGTERM` to `trap '' TERM` shells.
+  - Do not write `OSLogStore(scope: .currentProcessIdentifier)` or `.system` roundtrip tests inside `xctest` (`OSLogStore` yields `<compose failure [missing precomposed log]>` with empty `subsystem` under `xctest`/`swift -e`); keep `LogStore`/`ActivityStore` tests on injected `AppLogEntry` closures and inspect live logs with `/usr/bin/log`.
