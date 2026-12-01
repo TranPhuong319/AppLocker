@@ -93,12 +93,17 @@ jobs:
           security list-keychains -d user -s $KEYCHAIN_PATH $(security list-keychains -d user | tr -d '"')
 
       - name: Run Unit Tests
+        timeout-minutes: 8
+        env:
+          NSUnbufferedIO: "YES"
         run: |
           set -o pipefail && xcodebuild test \
             -scheme AppLocker \
             -destination 'platform=macOS' \
             -derivedDataPath build \
             -only-testing:AppLockerTests \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 30 \
             | xcbeautify --renderer github-actions
 
       - name: Release Archive
