@@ -8,57 +8,98 @@
 import Foundation
 import OSLog
 import Observation
-import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Shared Log Polling & Debounce Coordinator
 
 @MainActor
 final class LogPollingCoordinator {
+    private enum PollingState { case stopped, running, paused }
+
     private let logTag: String
+    private let pollInterval: Duration
+    private var state: PollingState = .stopped
+    private var onPollTick: (@MainActor () async -> Void)?
     private var pollingTask: Task<Void, Never>?
     private var fetchTask: Task<Void, Never>?
     private var filterTask: Task<Void, Never>?
 
-    init(logTag: String) {
+    init(logTag: String, pollInterval: Duration = .seconds(3)) {
         self.logTag = logTag
+        self.pollInterval = pollInterval
     }
 
     func startPolling(
+        initiallyPaused: Bool = false,
         onInitialLoad: @escaping @MainActor () async -> Void,
         onPollTick: @escaping @MainActor () async -> Void
     ) {
         pollingTask?.cancel()
+        pollingTask = nil
+        self.onPollTick = onPollTick
         reload(operation: onInitialLoad)
-        pollingTask = Task { [weak self] in
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(3))
-                } catch is CancellationError {
-                    break
-                } catch {
-                    let tag = self?.logTag ?? "Polling"
-                    Logfile.app.warning(
-                        """
-                        [\(tag, privacy: .public)] Polling sleep interrupted: \
-                        \(error.localizedDescription, privacy: .public)
-                        """
-                    )
-                    break
-                }
-                guard !Task.isCancelled, self != nil else { break }
-                await onPollTick()
-            }
+        if initiallyPaused {
+            state = .paused
+            return
+        }
+        state = .running
+        startLoop(immediateTick: false)
+    }
+
+    func setPollingPaused(_ paused: Bool) {
+        if paused {
+            guard state == .running else { return }
+            state = .paused
+            pollingTask?.cancel()
+            pollingTask = nil
+        } else {
+            guard state == .paused else { return }
+            state = .running
+            startLoop(immediateTick: true)
         }
     }
 
     func stopPolling() {
+        state = .stopped
+        onPollTick = nil
         pollingTask?.cancel()
         pollingTask = nil
         fetchTask?.cancel()
         fetchTask = nil
         filterTask?.cancel()
         filterTask = nil
+    }
+
+    private func startLoop(immediateTick: Bool) {
+        let interval = pollInterval
+        pollingTask = Task { [weak self] in
+            if immediateTick {
+                guard !Task.isCancelled, let self else { return }
+                await self.onPollTick?()
+            }
+            while let self, !Task.isCancelled {
+                guard await self.sleep(for: interval, reason: "Polling sleep interrupted"),
+                      !Task.isCancelled else { break }
+                await self.onPollTick?()
+            }
+        }
+    }
+
+    private func sleep(for duration: Duration, reason: String) async -> Bool {
+        do {
+            try await Task.sleep(for: duration)
+            return !Task.isCancelled
+        } catch is CancellationError {
+            return false
+        } catch {
+            let tag = logTag
+            Logfile.app.warning(
+                """
+                [\(tag, privacy: .public)] \(reason, privacy: .public): \
+                \(error.localizedDescription, privacy: .public)
+                """
+            )
+            return false
+        }
     }
 
     func reload(operation: @escaping @MainActor () async -> Void) {
@@ -75,18 +116,11 @@ final class LogPollingCoordinator {
         filterTask?.cancel()
         filterTask = Task { [weak self] in
             if debounceMs > 0 {
-                do {
-                    try await Task.sleep(for: .milliseconds(debounceMs))
-                } catch is CancellationError {
-                    return
-                } catch {
-                    let tag = self?.logTag ?? "Polling"
-                    Logfile.app.warning(
-                        """
-                        [\(tag, privacy: .public)] Debounce sleep interrupted: \
-                        \(error.localizedDescription, privacy: .public)
-                        """
-                    )
+                guard let self,
+                      await self.sleep(
+                          for: .milliseconds(debounceMs),
+                          reason: "Debounce sleep interrupted"
+                      ) else {
                     return
                 }
             }
@@ -135,21 +169,24 @@ final class LogStore {
         timeRange: LogTimeRange = .last24Hours,
         subsystem: LogSubsystemFilter = .all,
         level: LogLevelFilter = .all,
+        pollInterval: Duration = .seconds(3),
         logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])? = nil
     ) {
         self.selectedTimeRange = timeRange
         self.selectedSubsystem = subsystem
         self.selectedLevel = level
+        self.polling = LogPollingCoordinator(logTag: "LogStore", pollInterval: pollInterval)
         self.logQuery = logQuery
     }
 
     private var clearedBeforeDate: Date?
-    private let polling = LogPollingCoordinator(logTag: "LogStore")
+    private let polling: LogPollingCoordinator
     private let logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])?
 
-    func startPolling() {
+    func startPolling(initiallyPaused: Bool = false) {
         clearedBeforeDate = nil
         polling.startPolling(
+            initiallyPaused: initiallyPaused,
             onInitialLoad: { [weak self] in
                 await self?.fetchLogs()
             },
@@ -157,6 +194,10 @@ final class LogStore {
                 await self?.fetchLatest()
             }
         )
+    }
+
+    func setPollingPaused(_ paused: Bool) {
+        polling.setPollingPaused(paused)
     }
 
     func stopPolling() {
@@ -352,20 +393,5 @@ actor LogReader {
             return Array(sorted.suffix(Self.maxReturnedEntries))
         }
         return sorted
-    }
-}
-
-// MARK: - Export Document
-
-struct LogTextDocument: FileDocument {
-    static let logContentType = UTType(filenameExtension: "log", conformingTo: .plainText) ?? .plainText
-    static let readableContentTypes: [UTType] = [logContentType, .plainText]
-    let text: String
-
-    init(text: String) { self.text = text }
-    init(configuration: ReadConfiguration) throws { text = "" }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }

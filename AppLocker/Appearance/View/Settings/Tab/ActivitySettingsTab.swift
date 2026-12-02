@@ -15,6 +15,7 @@ struct ActivitySettingsTab: View {
     @AppStorage("activitySelectedTimeRange") private var storedTimeRange: LogTimeRange = .currentSession
     @State private var activityStore = ActivityStore()
     @State private var refreshTrigger: Int = 0
+    @Environment(\.controlActiveState) private var controlActiveState
 
     private static let sharedRelativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
@@ -38,7 +39,11 @@ struct ActivitySettingsTab: View {
             .task {
                 guard !isMock else { return }
                 activityStore.selectedTimeRange = storedTimeRange
-                activityStore.startPolling()
+                activityStore.startPolling(initiallyPaused: controlActiveState == .inactive)
+            }
+            .onChange(of: controlActiveState) { _, newValue in
+                guard !isMock else { return }
+                activityStore.setPollingPaused(newValue == .inactive)
             }
             .onChange(of: activityStore.selectedTimeRange) { _, newValue in
                 storedTimeRange = newValue
@@ -51,7 +56,7 @@ struct ActivitySettingsTab: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .settingsWindowDidOpen)) { _ in
                 guard !isMock else { return }
-                activityStore.startPolling()
+                activityStore.startPolling(initiallyPaused: controlActiveState == .inactive)
             }
     }
 

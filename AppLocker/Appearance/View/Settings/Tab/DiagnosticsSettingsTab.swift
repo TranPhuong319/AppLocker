@@ -60,7 +60,11 @@ struct DiagnosticsSettingsTab: View {
                 logStore.selectedTimeRange = storedTimeRange
                 logStore.selectedSubsystem = storedSubsystem
                 logStore.selectedLevel = storedLevel
-                logStore.startPolling()
+                logStore.startPolling(initiallyPaused: controlActiveState == .inactive)
+            }
+            .onChange(of: controlActiveState) { _, newValue in
+                guard !isMock else { return }
+                logStore.setPollingPaused(newValue == .inactive)
             }
             .onChange(of: logStore.selectedTimeRange) { _, newValue in
                 storedTimeRange = newValue
@@ -80,7 +84,7 @@ struct DiagnosticsSettingsTab: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .settingsWindowDidOpen)) { _ in
                 guard !isMock else { return }
-                logStore.startPolling()
+                logStore.startPolling(initiallyPaused: controlActiveState == .inactive)
             }
             .fileExporter(
                 isPresented: $isExporting,

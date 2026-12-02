@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension DiagnosticsSettingsTab {
     @ToolbarContentBuilder
@@ -146,5 +147,20 @@ extension DiagnosticsSettingsTab {
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
             .replacingOccurrences(of: "/", with: "-")
         return "AppLocker-Logs-\(stamp)"
+    }
+}
+
+// MARK: - Export Document
+
+struct LogTextDocument: FileDocument {
+    static let logContentType = UTType(filenameExtension: "log", conformingTo: .plainText) ?? .plainText
+    static let readableContentTypes: [UTType] = [logContentType, .plainText]
+    let text: String
+
+    init(text: String) { self.text = text }
+    init(configuration: ReadConfiguration) throws { text = "" }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
     }
 }
