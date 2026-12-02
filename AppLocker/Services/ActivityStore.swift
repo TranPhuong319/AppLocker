@@ -37,20 +37,23 @@ final class ActivityStore {
     }
 
     private var clearedBeforeDate: Date?
-    private let polling = LogPollingCoordinator(logTag: "ActivityStore")
+    private let polling: LogPollingCoordinator
     private let logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])?
 
     init(
         timeRange: LogTimeRange = .currentSession,
+        pollInterval: Duration = .seconds(3),
         logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])? = nil
     ) {
         self.selectedTimeRange = timeRange
+        self.polling = LogPollingCoordinator(logTag: "ActivityStore", pollInterval: pollInterval)
         self.logQuery = logQuery
     }
 
-    func startPolling() {
+    func startPolling(initiallyPaused: Bool = false) {
         clearedBeforeDate = nil
         polling.startPolling(
+            initiallyPaused: initiallyPaused,
             onInitialLoad: { [weak self] in
                 await self?.fetchActivities()
             },
@@ -58,6 +61,10 @@ final class ActivityStore {
                 await self?.fetchLatest()
             }
         )
+    }
+
+    func setPollingPaused(_ paused: Bool) {
+        polling.setPollingPaused(paused)
     }
 
     func stopPolling() {

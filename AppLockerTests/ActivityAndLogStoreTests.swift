@@ -139,44 +139,17 @@ struct ActivityAndLogStoreTests {
     @Test("ActivityStore groups duplicate events within 2 seconds window")
     func activityStoreGroupsConsecutiveEvents() {
         let baseDate = Date()
-        let item1 = SecurityActivityItem(
-            date: baseDate,
-            type: .approved,
-            targetAppName: "Safari",
-            targetAppPath: "/Applications/Safari.app",
-            targetPid: 1001
-        )
-        let item2 = SecurityActivityItem(
-            date: baseDate.addingTimeInterval(1.0),
-            type: .approved,
-            targetAppName: "Safari",
-            targetAppPath: "/Applications/Safari.app",
-            targetPid: 1001
-        )
-        let item3 = SecurityActivityItem(
-            date: baseDate.addingTimeInterval(1.5),
-            type: .approved,
-            targetAppName: "Safari",
-            targetAppPath: "/Applications/Safari.app",
-            targetPid: 1001
-        )
-        let itemDifferent = SecurityActivityItem(
-            date: baseDate.addingTimeInterval(1.6),
-            type: .approved,
-            targetAppName: "Music",
-            targetAppPath: "/Applications/Music.app",
-            targetPid: 1002
-        )
-        let itemAfterWindow = SecurityActivityItem(
-            date: baseDate.addingTimeInterval(5.0),
-            type: .approved,
-            targetAppName: "Safari",
-            targetAppPath: "/Applications/Safari.app",
-            targetPid: 1001
-        )
-
+        func makeApproved(_ offset: TimeInterval, app: String = "Safari", pid: Int32 = 1001) -> SecurityActivityItem {
+            SecurityActivityItem(
+                date: baseDate.addingTimeInterval(offset), type: .approved,
+                targetAppName: app, targetAppPath: "/Applications/\(app).app", targetPid: pid
+            )
+        }
         let grouped = ActivityStore.groupActivities(
-            [item1, item2, item3, itemDifferent, itemAfterWindow],
+            [
+                makeApproved(0), makeApproved(1.0), makeApproved(1.5),
+                makeApproved(1.6, app: "Music", pid: 1002), makeApproved(5.0)
+            ],
             windowSeconds: 2.0
         )
         #expect(grouped.count == 3)
@@ -368,5 +341,60 @@ extension ActivityAndLogStoreTests {
         #expect(!grouped.isEmpty)
         #expect(parsedActivities.count == 2_500)
         #expect(exported.count > 100_000)
+    }
+
+    @Test("LogStore & ActivityStore pause polling when unfocused and catch up on resume")
+    @MainActor
+    func storesPauseWhenUnfocusedAndCatchUpOnResume() async {
+        let baseDate = Date()
+        let logCalls = OSAllocatedUnfairLock(initialState: [(Date, Bool)]())
+        let logStore = LogStore(pollInterval: .milliseconds(35)) { since, strictlyAfter in
+            logCalls.withLock { $0.append((since, strictlyAfter)) }
+            let offset: TimeInterval = strictlyAfter ? 5 : -10
+            return [AppLogEntry(
+                date: baseDate.addingTimeInterval(offset), subsystem: "com.TranPhuong319.AppLocker",
+                category: "App", level: .notice, message: strictlyAfter ? "Resumed entry" : "Initial entry"
+            )]
+        }
+
+        logStore.startPolling()
+        while logStore.isLoading { try? await Task.sleep(for: .milliseconds(5)) }
+        logStore.setPollingPaused(true)
+        let countAtPause = logCalls.withLock { $0.count }
+        try? await Task.sleep(for: .milliseconds(110))
+        #expect(logCalls.withLock { $0.count } == countAtPause)
+
+        logStore.clearLogs()
+        logStore.setPollingPaused(false)
+        for _ in 0..<40 where logCalls.withLock({ $0.count }) == countAtPause {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let resumeCalls = logCalls.withLock { Array($0.dropFirst(countAtPause)) }
+        #expect(!resumeCalls.isEmpty && resumeCalls.first?.1 == true)
+        #expect(logStore.entries.allSatisfy { $0.message == "Resumed entry" })
+
+        logStore.stopPolling()
+        let countAtStop = logCalls.withLock { $0.count }
+        logStore.setPollingPaused(false)
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(logCalls.withLock { $0.count } == countAtStop)
+
+        let activityCalls = OSAllocatedUnfairLock(initialState: [Bool]())
+        let activityStore = ActivityStore(pollInterval: .milliseconds(35)) { _, strictlyAfter in
+            activityCalls.withLock { $0.append(strictlyAfter) }
+            return []
+        }
+        activityStore.startPolling(initiallyPaused: true)
+        while activityStore.isLoading { try? await Task.sleep(for: .milliseconds(5)) }
+        let pausedActivityCount = activityCalls.withLock { $0.count }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(activityCalls.withLock { $0.count } == pausedActivityCount)
+
+        activityStore.setPollingPaused(false)
+        for _ in 0..<40 where activityCalls.withLock({ $0.count }) == pausedActivityCount {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(activityCalls.withLock { $0.dropFirst(pausedActivityCount).first } == true)
+        activityStore.stopPolling()
     }
 }
