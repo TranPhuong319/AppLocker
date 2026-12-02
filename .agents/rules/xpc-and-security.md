@@ -10,7 +10,7 @@
 ## XPC Resilience & IPC Lifecycle Rules
 
 - **Connection Invalidation & Auto-Reconnect**:
-  - In `ESMachListener`'s `invalidationHandler`, remove the invalidated connection from `activeConnections` first and only clear `authenticatedMainAppPID` / trigger `handleMainAppDisconnect()` when no remaining active connection belongs to that PID (prevents overlapping same-PID reconnects from wiping active auth).
+  - In `ESMachListener`'s `invalidationHandler`, remove the invalidated connection from `activeConnections` first and only clear matching `authenticatedMainAppsByUID` entries / trigger `handleMainAppDisconnect()` when no remaining active connection belongs to that PID (prevents overlapping same-PID reconnects from wiping active auth).
   - Never retain or reuse an `NSXPCConnection` once invalidated. Reset internal connection variables to `nil` in `invalidationHandler` so the next call lazily reinstantiates a healthy connection.
   - Clear `interruptionHandler` and `invalidationHandler` before calling `.invalidate()` to avoid recursive or dangling invalidation events.
   - Do NOT treat transient XPC invalidation/interruption as extension uninstallation (`isInstalled = false`); on `maxRetries` exhaustion, re-query `ExtensionInstaller.refreshStatus(reconnectIfEnabled: false)` rather than flipping installed state directly.
@@ -26,7 +26,10 @@
 - **Cryptographic Caller Verification (`CodeSignatureValidator`)**:
   - `ESMachListener` validates incoming XPC connections via `CodeSignatureValidator.validateXPCConnection` (`mainAppRequirement`: bundle ID + project root certificate hash).
   - `ESManager.isCurrentConnectionAuthenticated()` verifies both `authenticatedConnections` membership and `NSXPCConnection.current()?.auditToken` (`pid` + `pidversion`) on every XPC method call to prevent PID recycling or port hijacking.
+- **Strict Per-UID Isolation & Anti-IDOR**:
+  - Track authenticated main app tokens per UID (`authenticatedMainAppsByUID`, `lastKnownMainAppsByUID`) and keep `pickAppConnection(forUID:)` strictly scoped without cross-UID fallback.
+  - Enforce `callerUID == notification.uid` when processing or refreshing pending PIDs (`processPendingBatch`, `processPendingApps`, watchdog refresh) and scope incoming-call state (`incomingCallActiveByUID`) to `callerUID`.
 - **Per-UID Config Persistence & Safe I/O**:
-  - AppLocker is non-sandboxed and persists per-user lock configurations (paths, bundle IDs, CDHashes) in `/Users/Shared/AppLocker/<UID>/config.plist` (`UserConfig` / `ConfigStore`), guarded by `ESTamper` per-UID isolation in Release builds.
+  - AppLocker is non-sandboxed and persists per-user lock configurations (paths, bundle IDs, CDHashes) in `/Users/Shared/AppLocker/<UID>/config.plist` (`UserConfig` / `ConfigStore`), guarded by `ESTamper` per-UID isolation in Release builds. Enforce sticky directory permissions `0o1777` on `/Users/Shared/AppLocker` (never `0o777`) and `0o755` on `/Users/Shared/AppLocker/<UID>`.
   - `LockES.lockedApps` is keyed by `.app` bundle path while `ESEventNotifyExec` reports the executable path inside the bundle; always normalize ES-reported paths with `URL(fileURLWithPath:).enclosingAppBundleURL.path` before indexing `lockedApps`. `ConfigStore.save` must return `Bool` and `LockES` must roll back in-memory mutations when persistence fails.
-  - Config reads use `Data(contentsOf:options: .mappedIfSafe)`, and binary CDHash inspection uses `SecStaticCodeCreateWithPath` + `SecCodeCopySigningInformation` (`kSecCodeInfoCdHashes`) without loading multi-gigabyte binaries into RAM.
+  - Symlink-safe config reads and legacy migration (`UserConfig.readRegularNonSymlinkData`) must reject symlinks/non-directories on the parent folder via `lstat` (`S_IFDIR`) and open the plist with `O_RDONLY | O_NOFOLLOW` + `fstat` (`S_IFREG`) instead of following symlinks via plain `Data(contentsOf:)`. Binary CDHash inspection uses `SecStaticCodeCreateWithPath` + `SecCodeCopySigningInformation` (`kSecCodeInfoCdHashes`) without loading multi-gigabyte binaries into RAM.

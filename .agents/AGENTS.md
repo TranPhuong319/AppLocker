@@ -23,6 +23,7 @@
 |---|---|---|
 | **Clean Architecture & APIs** | [`rules/architecture.md`](rules/architecture.md) | YAGNI, 3-tier API precedence, `Security` validation, `NSCache`, `Bridging-Header.h`. |
 | **Endpoint Security & Kernel** | [`rules/endpoint-security.md`](rules/endpoint-security.md) | `NOTIFY_EXEC` post-exec target token, `SIGSTOP`/`AUTH_SIGNAL`, PID recycling defense, Fail-Closed watchdogs. |
+| **ES Self-Defense & Policy** | [`rules/endpoint-security-tamper.md`](rules/endpoint-security-tamper.md) | `ESTamper` file/flags/hardlink defense, `ESSafetyValve`, fail-closed call policy. |
 | **Unified Logging** | [`rules/logging.md`](rules/logging.md) | `os.Logger` (`Logfile`), semantic levels (`.debug` to `.fault`), `privacy: .public` on IDs. |
 | **Concurrency & Actors** | [`rules/concurrency.md`](rules/concurrency.md) | `@MainActor` UI/XPC lifecycle, background queues/Tasks for I/O & ES, Swift 6 safety. |
 | **Swift Quality & Style** | [`rules/swift-quality.md`](rules/swift-quality.md) | SwiftLint compliance, fluent API naming, structured errors, `[weak self]` in closures. |
