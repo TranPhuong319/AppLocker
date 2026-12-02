@@ -21,6 +21,7 @@
 		E0572FA52F5B16E900A90708 /* LockedAppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD75E12F59E36600D46B31 /* LockedAppConfig.swift */; };
 		E06543EA30B7492A00C8F40E /* ESXPCClientReconnectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E06543E930B7492A00C8F40E /* ESXPCClientReconnectTests.swift */; };
 		E06543EC30B7492B00C8F40E /* EndpointSecurityTamperHardeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E06543EB30B7492B00C8F40E /* EndpointSecurityTamperHardeningTests.swift */; };
+		E06E451730BFBD3C00B059A4 /* SecurityAuditPoCTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E06E451630BFBD3B00B059A4 /* SecurityAuditPoCTests.swift */; };
 		E07DF97A2FA5993F00827F2C /* AboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF9782FA5993F00827F2C /* AboutWindowController.swift */; };
 		E07DF97D2FA5994C00827F2C /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF97B2FA5994C00827F2C /* AboutView.swift */; };
 		E07DF98D2FA5994C00827F2C /* AboutView+SystemInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF98B2FA5994C00827F2C /* AboutView+SystemInfo.swift */; };
@@ -268,6 +269,7 @@
 		E050B4412E86FB34003AEA49 /* libEndpointSecurity.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libEndpointSecurity.tbd; path = usr/lib/libEndpointSecurity.tbd; sourceTree = SDKROOT; };
 		E06543E930B7492A00C8F40E /* ESXPCClientReconnectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ESXPCClientReconnectTests.swift; sourceTree = "<group>"; };
 		E06543EB30B7492B00C8F40E /* EndpointSecurityTamperHardeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndpointSecurityTamperHardeningTests.swift; sourceTree = "<group>"; };
+		E06E451630BFBD3B00B059A4 /* SecurityAuditPoCTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecurityAuditPoCTests.swift; sourceTree = "<group>"; };
 		E07DF9782FA5993F00827F2C /* AboutWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutWindowController.swift; sourceTree = "<group>"; };
 		E07DF97B2FA5994C00827F2C /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		E07DF98B2FA5994C00827F2C /* AboutView+SystemInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AboutView+SystemInfo.swift"; sourceTree = "<group>"; };
@@ -956,6 +958,7 @@
 				E0FEC3AA30BDBFD100EEBAB5 /* AuditFixesRegressionTests.swift */,
 				E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */,
 				E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */,
+				E06E451630BFBD3B00B059A4 /* SecurityAuditPoCTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1338,6 +1341,7 @@
 				E0C1900530B0000100E22661 /* AppState+ListRefresh.swift in Sources */,
 				E0C1900630B0000100E22661 /* AppState+MissingApps.swift in Sources */,
 				E0C1900730B0000100E22661 /* AppState+AppPicker.swift in Sources */,
+				E06E451730BFBD3C00B059A4 /* SecurityAuditPoCTests.swift in Sources */,
 				E0C1900830B0000100E22661 /* LogSelectionManager.swift in Sources */,
 				E0FD90112F59E37C00D46B31 /* AppInfo.swift in Sources */,
 				E0FD90122F59E37C00D46B31 /* CDHashHelper.swift in Sources */,
