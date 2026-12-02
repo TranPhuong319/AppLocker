@@ -31,7 +31,11 @@ final class ESManager: NSObject, @unchecked Sendable {
     var lockedMainExecPaths: [uid_t: Set<String>] = [:]
     var protectedDynamicAppBundlePaths: Set<String> = []
     var allowIncomingCallsByUID: [uid_t: Bool] = [:]
-    var isIncomingCallActive: Bool = false
+    var incomingCallActiveByUID: [uid_t: Bool] = [:]
+    var isIncomingCallActive: Bool {
+        get { incomingCallActiveByUID[activeUserUID ?? getuid()] ?? false }
+        set { incomingCallActiveByUID[activeUserUID ?? getuid()] = newValue }
+    }
     var rawCurrentLanguage: String = Locale.preferredLanguages.first ?? "en"
     var configMonitorSources: [String: DispatchSourceFileSystemObject] = [:]
     var configDebounceTimer: DispatchSourceTimer?
@@ -77,6 +81,8 @@ final class ESManager: NSObject, @unchecked Sendable {
     var authenticatedMainAppPIDVersion: Int32?
     var lastKnownMainAppPID: pid_t?
     var lastKnownMainAppPIDVersion: Int32?
+    var authenticatedMainAppsByUID: [uid_t: (pid: pid_t, version: Int32)] = [:]
+    var lastKnownMainAppsByUID: [uid_t: (pid: pid_t, version: Int32)] = [:]
     var activeUserUID: uid_t?
     let processIDLock = OSAllocatedUnfairLock()
     static let backgroundQueueKey = DispatchSpecificKey<UInt8>()
@@ -171,28 +177,6 @@ final class ESManager: NSObject, @unchecked Sendable {
         tamper = nil
     }
 
-    func isCurrentConnectionAuthenticated() -> Bool {
-        guard let connection = NSXPCConnection.current() else { return false }
-        let connID = ObjectIdentifier(connection)
-
-        // 1. Connection must have passed initial cryptographic handshake
-        let isKnown = xpcConnectionLock.withLock { authenticatedConnections.contains(connID) }
-        guard isKnown else { return false }
-
-        // 2. Fast-Path Audit Token & PID/PIDVersion Match (Anti-PID Recycling & Port Hijacking)
-        let token = connection.auditToken
-        let callerPID = audit_token_to_pid(token)
-        let callerPIDVersion = audit_token_to_pidversion(token)
-
-        return processIDLock.withLock {
-            guard let expectedPID = self.authenticatedMainAppPID,
-                  let expectedVersion = self.authenticatedMainAppPIDVersion else {
-                return false
-            }
-            return callerPID == expectedPID && callerPIDVersion == expectedVersion
-        }
-    }
-
     func allowConfigAccess(
         _ processID: Int32,
         withReply reply: @escaping (Bool) -> Void
@@ -208,31 +192,20 @@ final class ESManager: NSObject, @unchecked Sendable {
         reply(true)
     }
 
-    func isMainAppTarget(targetPid: pid_t, targetToken: audit_token_t) -> Bool {
-        processIDLock.withLock {
-            guard let authPID = self.authenticatedMainAppPID, targetPid == authPID else {
-                return false
-            }
-            if let expectedVersion = self.authenticatedMainAppPIDVersion {
-                let currentVersion = audit_token_to_pidversion(targetToken)
-                guard expectedVersion == currentVersion else { return false }
-            }
-            return true
-        }
-    }
-
     func cacheMainAppPID(from connection: NSXPCConnection) {
         let processID = pid_t(connection.processIdentifier)
         var auditToken = connection.auditToken
         let pidVersion = audit_token_to_pidversion(auditToken)
+        let userUID = audit_token_to_euid(auditToken)
         processIDLock.withLock {
             self.authenticatedMainAppPID = processID
             self.authenticatedMainAppPIDVersion = pidVersion
             self.lastKnownMainAppPID = processID
             self.lastKnownMainAppPIDVersion = pidVersion
+            self.authenticatedMainAppsByUID[userUID] = (pid: processID, version: pidVersion)
+            self.lastKnownMainAppsByUID[userUID] = (pid: processID, version: pidVersion)
         }
 
-        let userUID = audit_token_to_euid(auditToken)
         stateLock.withLock {
             self.activeUserUID = userUID
         }
@@ -323,12 +296,19 @@ extension ESManager {
     func isMainAppAuditToken(_ token: audit_token_t) -> Bool {
         let processPid = audit_token_to_pid(token)
         let processVersion = audit_token_to_pidversion(token)
+        let processUID = audit_token_to_euid(token)
         return processIDLock.withLock {
             if let authPID = authenticatedMainAppPID, processPid == authPID {
                 return authenticatedMainAppPIDVersion.map { $0 == processVersion } ?? true
             }
+            if let entry = authenticatedMainAppsByUID[processUID], processPid == entry.pid {
+                return entry.version == processVersion
+            }
             if let lastPID = lastKnownMainAppPID, processPid == lastPID {
                 return lastKnownMainAppPIDVersion.map { $0 == processVersion } ?? true
+            }
+            if let lastEntry = lastKnownMainAppsByUID[processUID], processPid == lastEntry.pid {
+                return lastEntry.version == processVersion
             }
             return false
         }

@@ -276,7 +276,12 @@ struct AdversarialSecurityMatrixTests {
             name: "Notes", cdhash: "1122334455667788990011223344556677889900"
         )
         let storeA = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: uidA)
-        storeA.save(apps: [lockedApp.path: lockedApp], isDisabled: false, autoLockTimeoutMinutes: 10)
+        storeA.save(
+            apps: [lockedApp.path: lockedApp],
+            isDisabled: false,
+            allowIncomingCalls: true,
+            autoLockTimeoutMinutes: 10
+        )
         let storeB = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: uidB)
         storeB.save(apps: [lockedApp.path: lockedApp], isDisabled: true, allowIncomingCalls: false)
 

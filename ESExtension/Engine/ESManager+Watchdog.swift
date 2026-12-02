@@ -14,6 +14,7 @@ import os
 extension ESManager {
     struct ExpiredPendingApp {
         let pid: pid_t
+        let uid: uid_t
         let token: audit_token_t
         let name: String
         let path: String
@@ -38,6 +39,7 @@ extension ESManager {
                 where now - entry.registeredAt > .seconds(timeoutSeconds) {
                 expired.append(ExpiredPendingApp(
                     pid: pid,
+                    uid: entry.notification.uid,
                     token: entry.token,
                     name: entry.notification.name,
                     path: entry.notification.path
@@ -61,7 +63,7 @@ extension ESManager {
             Logfile.endpointSecurity.warning(
                 "[Watchdog] Pending PID \(pid, privacy: .public) expired but process is already dead, skipping."
             )
-            notifyAppAboutExpiredProcess(pid: pid)
+            notifyAppAboutExpiredProcess(pid: pid, uid: app.uid)
             return
         case .recycled(let expectedVersion, let currentVersion):
             Logfile.endpointSecurity.fault(
@@ -71,7 +73,7 @@ extension ESManager {
                 Current: \(currentVersion, privacy: .public). Aborting SIGKILL.
                 """
             )
-            notifyAppAboutExpiredProcess(pid: pid)
+            notifyAppAboutExpiredProcess(pid: pid, uid: app.uid)
             return
         case .valid:
             break
@@ -93,12 +95,12 @@ extension ESManager {
             """
         )
 
-        notifyAppAboutExpiredProcess(pid: pid)
+        notifyAppAboutExpiredProcess(pid: pid, uid: app.uid)
     }
 
-    private func notifyAppAboutExpiredProcess(pid: pid_t) {
+    private func notifyAppAboutExpiredProcess(pid: pid_t, uid: uid_t) {
         guard pid > 0 else { return }
-        if let conn = pickAppConnection(),
+        if let conn = pickAppConnection(forUID: uid),
            let proxy = conn.remoteObjectProxyWithErrorHandler({ error in
                Logfile.esXPC.error("[Watchdog] XPC notifyProcessExited error: \(String(describing: error))")
            }) as? ESXPCProtocol {

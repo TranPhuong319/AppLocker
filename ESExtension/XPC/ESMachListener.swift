@@ -106,6 +106,10 @@ extension ESManager: NSXPCListenerDelegate {
 
         // Clear main app PID if this was the last active connection for the main app
         let wasMainApp = processIDLock.withLock { () -> Bool in
+            let clearedUIDKeys = authenticatedMainAppsByUID.filter { $0.value.pid == pid_t(processID) }.map(\.key)
+            for key in clearedUIDKeys {
+                authenticatedMainAppsByUID.removeValue(forKey: key)
+            }
             if let mainPID = authenticatedMainAppPID, pid_t(processID) == mainPID {
                 authenticatedMainAppPID = nil
                 authenticatedMainAppPIDVersion = nil
@@ -114,7 +118,7 @@ extension ESManager: NSXPCListenerDelegate {
                 )
                 return true
             }
-            return false
+            return !clearedUIDKeys.isEmpty
         }
 
         if wasMainApp {

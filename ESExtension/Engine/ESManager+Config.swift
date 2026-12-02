@@ -65,7 +65,7 @@ extension ESManager {
 
         let configs = UserConfig.loadAll(baseDirectoryURL: baseURL)
         for (uid, userConfig) in configs {
-            newAllowIncomingCalls[uid] = userConfig.allowIncomingCalls ?? true
+            newAllowIncomingCalls[uid] = userConfig.allowIncomingCalls ?? false
 
             guard !userConfig.isDisabled else { continue }
             let extracted = extractHashesAndPaths(from: userConfig.apps)
