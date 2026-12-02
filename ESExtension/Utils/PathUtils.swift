@@ -93,12 +93,12 @@ extension ESManager {
 
     /// Checks if path IS or IS INSIDE /Users/Shared/AppLocker
     func isInsideProtectedFolder(_ rawPath: String) -> Bool {
-        let path = normalizeFirmlinkPath(rawPath)
+        let path = normalizeFirmlinkPath((rawPath as NSString).standardizingPath)
         return path == "/Users/Shared/AppLocker" || path.hasPrefix("/Users/Shared/AppLocker/")
     }
 
     func isProtectedConfigPath(_ rawPath: String) -> Bool {
-        let path = normalizeFirmlinkPath(rawPath)
+        let path = normalizeFirmlinkPath((rawPath as NSString).standardizingPath)
         return (path.hasPrefix("/Users/Shared/AppLocker/") && path.hasSuffix("/config.plist"))
             || path == "/Users/Shared/AppLocker/config.plist"
     }

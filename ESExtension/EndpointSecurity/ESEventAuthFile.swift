@@ -74,7 +74,8 @@ extension ESManager {
             return isMainApp
         }
         guard let firstComponent = remainder.split(separator: "/").first,
-              let pathUID = uid_t(firstComponent) else {
+              let pathUID = uid_t(firstComponent),
+              String(pathUID) == String(firstComponent) else {
             return false
         }
         return pathUID == callerUID
@@ -109,9 +110,11 @@ extension ESManager {
     func evaluateFileAuth(context: FileAuthEventContext, valve: ESSafetyValve) {
         switch context.eventType {
         case ES_EVENT_TYPE_AUTH_OPEN: evaluateAuthOpen(context: context, valve: valve)
+        case ES_EVENT_TYPE_AUTH_CREATE: evaluateAuthCreate(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_UNLINK: evaluateAuthUnlink(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_RENAME: evaluateAuthRename(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_TRUNCATE: evaluateAuthTruncate(context: context, valve: valve)
+        case ES_EVENT_TYPE_AUTH_SETFLAGS: evaluateAuthSetFlags(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_EXCHANGEDATA: evaluateAuthExchangedata(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_CLONE: evaluateAuthClone(context: context, valve: valve)
         case ES_EVENT_TYPE_AUTH_LINK: evaluateAuthLink(context: context, valve: valve)

@@ -14,6 +14,60 @@ import os
 
 extension ESManager {
 
+    func handleAuthCreate(client: OpaquePointer, message: ESMessage, valve: ESSafetyValve) {
+        let createEvent = message.pointee.event.create
+        let targetPath: String = if createEvent.destination_type == ES_DESTINATION_TYPE_EXISTING_FILE {
+            string(from: createEvent.destination.existing_file.pointee.path) ?? ""
+        } else {
+            combinePath(
+                dir: string(from: createEvent.destination.new_path.dir.pointee.path),
+                name: string(from: createEvent.destination.new_path.filename)
+            ) ?? ""
+        }
+        let ctx = makeFileAuthContext(eventType: ES_EVENT_TYPE_AUTH_CREATE, message: message, primaryPath: targetPath)
+        evaluateAuthCreate(context: ctx, valve: valve)
+    }
+
+    func evaluateAuthCreate(context: FileAuthEventContext, valve: ESSafetyValve) {
+        let targetPath = context.primaryPath
+        let isAppBundle = isAppBundlePath(targetPath)
+        if !targetPath.isEmpty && !isAppBundle && isInsideProtectedFolder(targetPath) {
+            let filename = (targetPath as NSString).lastPathComponent
+            if filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.") {
+                // ES_EVENT_TYPE_AUTH_CREATE does not support caching per ESTypes/ESMessage.h.
+                _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
+                return
+            }
+        }
+        let isConfig = isProtectedConfigPath(targetPath)
+        let isProtected = isConfig || isInsideProtectedFolder(targetPath) || isAppBundle
+        guard isProtected else {
+            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
+            return
+        }
+        if isAuthorized(
+            processPID: context.processPID,
+            auditToken: context.processAuditToken,
+            targetPath: targetPath
+        ) {
+            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
+            return
+        }
+        _ = valve.respond(ES_AUTH_RESULT_DENY, cache: false)
+        if isConfig {
+            logConfigTamperBlocked(context: context, action: "Write")
+        }
+        Logfile.endpointSecurity.warning(
+            "[AuthFile] SELF_PROT [CREATE] DENY (Unauthorized): (Process: \(context.signingID, privacy: .public))"
+        )
+    }
+
+    private func combinePath(dir: String?, name: String?) -> String? {
+        guard let dir, !dir.isEmpty else { return nil }
+        guard let name, !name.isEmpty else { return dir }
+        return (dir as NSString).appendingPathComponent(name)
+    }
+
     func handleAuthUnlink(client: OpaquePointer, message: ESMessage, valve: ESSafetyValve) {
         let targetPath = string(from: message.pointee.event.unlink.target.pointee.path) ?? ""
         let ctx = makeFileAuthContext(eventType: ES_EVENT_TYPE_AUTH_UNLINK, message: message, primaryPath: targetPath)
@@ -116,7 +170,9 @@ extension ESManager {
         if isInsideProtectedFolder(dirStr) || isAppBundlePath(dirStr) { return true }
         let combined = (dirStr as NSString).appendingPathComponent(nameStr)
         let destPath = normalizeFirmlinkPath((combined as NSString).standardizingPath)
-        if isAppBundlePath(destPath) { return true }
+        if isInsideProtectedFolder(destPath) || isProtectedConfigPath(destPath) || isAppBundlePath(destPath) {
+            return true
+        }
         return nameStr == "AppLocker.app" && normalizeFirmlinkPath(dirStr) == "/Applications"
     }
 
@@ -127,6 +183,24 @@ extension ESManager {
     }
 
     func evaluateAuthTruncate(context: FileAuthEventContext, valve: ESSafetyValve) {
+        evaluateSingleTargetMutation(context: context, valve: valve, operationName: "TRUNCATE")
+    }
+
+    func handleAuthSetFlags(client: OpaquePointer, message: ESMessage, valve: ESSafetyValve) {
+        let targetPath = string(from: message.pointee.event.setflags.target.pointee.path) ?? ""
+        let ctx = makeFileAuthContext(eventType: ES_EVENT_TYPE_AUTH_SETFLAGS, message: message, primaryPath: targetPath)
+        evaluateAuthSetFlags(context: ctx, valve: valve)
+    }
+
+    func evaluateAuthSetFlags(context: FileAuthEventContext, valve: ESSafetyValve) {
+        evaluateSingleTargetMutation(context: context, valve: valve, operationName: "SETFLAGS")
+    }
+
+    private func evaluateSingleTargetMutation(
+        context: FileAuthEventContext,
+        valve: ESSafetyValve,
+        operationName: String
+    ) {
         let targetPath = context.primaryPath
         let isConfig = isProtectedConfigPath(targetPath)
         let isProtected = isConfig || isInsideProtectedFolder(targetPath) || isAppBundlePath(targetPath)
@@ -135,7 +209,7 @@ extension ESManager {
             valve: valve,
             isTargetProtected: isProtected,
             isConfig: isConfig,
-            operationName: "TRUNCATE"
+            operationName: operationName
         )
     }
 
@@ -217,10 +291,13 @@ extension ESManager {
     }
 
     func handleAuthClone(client: OpaquePointer, message: ESMessage, valve: ESSafetyValve) {
-        let targetDir = string(from: message.pointee.event.clone.target_dir.pointee.path) ?? ""
-        let source = string(from: message.pointee.event.clone.source.pointee.path) ?? ""
+        let cloneEvent = message.pointee.event.clone
+        let targetDir = string(from: cloneEvent.target_dir.pointee.path) ?? ""
+        let targetName = string(from: cloneEvent.target_name)
+        let targetPath = combinePath(dir: targetDir, name: targetName) ?? targetDir
+        let source = string(from: cloneEvent.source.pointee.path) ?? ""
         let ctx = makeFileAuthContext(
-            eventType: ES_EVENT_TYPE_AUTH_CLONE, message: message, primaryPath: targetDir, secondaryPath: source
+            eventType: ES_EVENT_TYPE_AUTH_CLONE, message: message, primaryPath: targetPath, secondaryPath: source
         )
         evaluateAuthClone(context: ctx, valve: valve)
     }
@@ -237,17 +314,21 @@ extension ESManager {
     func handleAuthLink(client: OpaquePointer, message: ESMessage, valve: ESSafetyValve) {
         let linkEvent = message.pointee.event.link
         let targetDir = string(from: linkEvent.target_dir.pointee.path) ?? ""
+        let targetName = string(from: linkEvent.target_filename)
+        let targetPath = combinePath(dir: targetDir, name: targetName) ?? targetDir
         let source = string(from: linkEvent.source.pointee.path) ?? ""
         let ctx = makeFileAuthContext(
-            eventType: ES_EVENT_TYPE_AUTH_LINK, message: message, primaryPath: targetDir, secondaryPath: source
+            eventType: ES_EVENT_TYPE_AUTH_LINK, message: message, primaryPath: targetPath, secondaryPath: source
         )
         evaluateAuthLink(context: ctx, valve: valve)
     }
 
     func evaluateAuthLink(context: FileAuthEventContext, valve: ESSafetyValve) {
+        let secondary = context.secondaryPath ?? ""
         let isProtected = isInsideProtectedFolder(context.primaryPath)
+            || isInsideProtectedFolder(secondary)
             || isAppBundlePath(context.primaryPath)
-            || isAppBundlePath(context.secondaryPath ?? "")
+            || isAppBundlePath(secondary)
         handleProtectedMutationAuth(
             context: context, valve: valve, isTargetProtected: isProtected, operationName: "LINK"
         )

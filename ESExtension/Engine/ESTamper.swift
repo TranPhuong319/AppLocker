@@ -19,9 +19,11 @@ final class ESTamper: ESClientObject, @unchecked Sendable {
 
     static let subscribedEvents: [es_event_type_t] = [
         ES_EVENT_TYPE_AUTH_OPEN,
+        ES_EVENT_TYPE_AUTH_CREATE,
         ES_EVENT_TYPE_AUTH_UNLINK,
         ES_EVENT_TYPE_AUTH_RENAME,
         ES_EVENT_TYPE_AUTH_TRUNCATE,
+        ES_EVENT_TYPE_AUTH_SETFLAGS,
         ES_EVENT_TYPE_AUTH_EXCHANGEDATA,
         ES_EVENT_TYPE_AUTH_CLONE,
         ES_EVENT_TYPE_AUTH_LINK

@@ -93,12 +93,22 @@ final class ESSafetyValve: @unchecked Sendable {
         switch type {
         case ES_EVENT_TYPE_AUTH_OPEN:
             return safePath(fromFilePointer: messagePtr.event.open.file) ?? "unknown_open"
+        case ES_EVENT_TYPE_AUTH_CREATE:
+            let createEvent = messagePtr.event.create
+            if createEvent.destination_type == ES_DESTINATION_TYPE_EXISTING_FILE {
+                return safePath(fromFilePointer: createEvent.destination.existing_file) ?? "unknown_create"
+            }
+            let dir = safePath(fromFilePointer: createEvent.destination.new_path.dir) ?? ""
+            let name = string(from: createEvent.destination.new_path.filename) ?? ""
+            return dir.isEmpty ? "unknown_create" : (dir as NSString).appendingPathComponent(name)
         case ES_EVENT_TYPE_AUTH_UNLINK:
             return safePath(fromFilePointer: messagePtr.event.unlink.target) ?? "unknown_unlink"
         case ES_EVENT_TYPE_AUTH_RENAME:
             return safePath(fromFilePointer: messagePtr.event.rename.source) ?? "unknown_rename"
         case ES_EVENT_TYPE_AUTH_TRUNCATE:
             return safePath(fromFilePointer: messagePtr.event.truncate.target) ?? "unknown_truncate"
+        case ES_EVENT_TYPE_AUTH_SETFLAGS:
+            return safePath(fromFilePointer: messagePtr.event.setflags.target) ?? "unknown_setflags"
         default: return "Event-\(type.rawValue)"
         }
     }

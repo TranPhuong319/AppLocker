@@ -5,6 +5,7 @@
 //  Created by Doe Phương on 27/9/25.
 //
 
+import Darwin
 import Foundation
 import OSLog
 
@@ -76,33 +77,56 @@ extension UserConfig {
             .appendingPathComponent("config.plist")
     }
 
+    static func readRegularNonSymlinkData(at fileURL: URL) -> Data? {
+        var dirStat = stat()
+        let parentPath = fileURL.deletingLastPathComponent().path
+        guard lstat(parentPath, &dirStat) == 0,
+              (dirStat.st_mode & S_IFMT) == S_IFDIR else {
+            return nil
+        }
+
+        let fileDescriptor = open(fileURL.path, O_RDONLY | O_NOFOLLOW)
+        guard fileDescriptor >= 0 else { return nil }
+        defer { close(fileDescriptor) }
+
+        var fileStat = stat()
+        guard fstat(fileDescriptor, &fileStat) == 0,
+              (fileStat.st_mode & S_IFMT) == S_IFREG else {
+            return nil
+        }
+
+        let handle = FileHandle(fileDescriptor: fileDescriptor, closeOnDealloc: false)
+        return try? handle.readToEnd()
+    }
+
     static func load(for uid: uid_t, baseDirectoryURL: URL = UserConfig.baseDirectoryURL) -> UserConfig? {
+        var baseStat = stat()
+        guard lstat(baseDirectoryURL.path, &baseStat) == 0,
+              (baseStat.st_mode & S_IFMT) == S_IFDIR else {
+            return nil
+        }
+
         let fileURL = configURL(for: uid, baseDirectoryURL: baseDirectoryURL)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        guard let data = readRegularNonSymlinkData(at: fileURL) else {
             return nil
         }
-        do {
-            let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-            let decoder = PropertyListDecoder()
-            if let config = try? decoder.decode(UserConfig.self, from: data) {
-                return config
-            }
-            if let apps = try? decoder.decode([LockedAppConfig].self, from: data) {
-                return UserConfig(isDisabled: false, apps: apps)
-            }
-            return nil
-        } catch {
-            Logfile.policy.error(
-                """
-                [Config] Failed to load config for UID \(uid, privacy: .public): \
-                \(error.localizedDescription, privacy: .public)
-                """
-            )
-            return nil
+        let decoder = PropertyListDecoder()
+        if let config = try? decoder.decode(UserConfig.self, from: data) {
+            return config
         }
+        if let apps = try? decoder.decode([LockedAppConfig].self, from: data) {
+            return UserConfig(isDisabled: false, apps: apps)
+        }
+        return nil
     }
 
     static func loadAll(baseDirectoryURL: URL = UserConfig.baseDirectoryURL) -> [uid_t: UserConfig] {
+        var baseStat = stat()
+        guard lstat(baseDirectoryURL.path, &baseStat) == 0,
+              (baseStat.st_mode & S_IFMT) == S_IFDIR else {
+            return [:]
+        }
+
         let items: [String]
         do {
             items = try FileManager.default.contentsOfDirectory(atPath: baseDirectoryURL.path)
@@ -115,6 +139,7 @@ extension UserConfig {
         var result: [uid_t: UserConfig] = [:]
         for item in items {
             guard let uid = uid_t(item),
+                  String(uid) == item,
                   let config = load(for: uid, baseDirectoryURL: baseDirectoryURL) else { continue }
             result[uid] = config
         }
