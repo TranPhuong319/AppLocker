@@ -75,14 +75,14 @@ struct ConfigStoreAndPolicyTests {
         let allLoaded = UserConfig.loadAll(baseDirectoryURL: env.tempDir)
         #expect(allLoaded[testUID]?.apps.first?.bundleID == "com.apple.Safari")
 
-        // Verify multi-user POSIX permissions: base=0o777, userDir=0o777, config.plist=0o644
+        // Verify multi-user POSIX permissions: base=0o1777 (sticky), userDir=0o755, config.plist=0o644
         let basePerms = try FileManager.default.attributesOfItem(atPath: env.tempDir.path)[.posixPermissions] as? Int
         let userDirPerms = try FileManager.default
             .attributesOfItem(atPath: store.userDirectoryURL.path)[.posixPermissions] as? Int
         let filePerms = try FileManager.default
             .attributesOfItem(atPath: store.configURL.path)[.posixPermissions] as? Int
-        #expect(basePerms == 0o777)
-        #expect(userDirPerms == 0o777)
+        #expect(basePerms == 0o1777)
+        #expect(userDirPerms == 0o755)
         #expect(filePerms == 0o644)
     }
 

@@ -147,12 +147,16 @@ class ESClientObject: @unchecked Sendable {
         switch eventType {
         case ES_EVENT_TYPE_AUTH_OPEN:
             manager.handleAuthOpen(client: client, message: msg, valve: valve)
+        case ES_EVENT_TYPE_AUTH_CREATE:
+            manager.handleAuthCreate(client: client, message: msg, valve: valve)
         case ES_EVENT_TYPE_AUTH_UNLINK:
             manager.handleAuthUnlink(client: client, message: msg, valve: valve)
         case ES_EVENT_TYPE_AUTH_RENAME:
             manager.handleAuthRename(client: client, message: msg, valve: valve)
         case ES_EVENT_TYPE_AUTH_TRUNCATE:
             manager.handleAuthTruncate(client: client, message: msg, valve: valve)
+        case ES_EVENT_TYPE_AUTH_SETFLAGS:
+            manager.handleAuthSetFlags(client: client, message: msg, valve: valve)
         case ES_EVENT_TYPE_AUTH_EXCHANGEDATA:
             manager.handleAuthExchangedata(client: client, message: msg, valve: valve)
         case ES_EVENT_TYPE_AUTH_CLONE:

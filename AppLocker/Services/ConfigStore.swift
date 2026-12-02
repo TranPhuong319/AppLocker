@@ -46,14 +46,23 @@ final class ConfigStore: @unchecked Sendable {
         self.currentUID = uid
         self.customSelfBundleID = selfBundleID
         self.customSelfBundlePath = selfBundlePath
-        ensureDirectoryExists(self.baseDirectoryURL, permissions: 0o777)
-        ensureDirectoryExists(userDirectoryURL, permissions: 0o777)
+        ensureDirectoryExists(self.baseDirectoryURL, permissions: 0o1777)
+        ensureDirectoryExists(userDirectoryURL, permissions: 0o755)
     }
 
-    func ensureDirectoryExists(_ url: URL, permissions: mode_t = 0o777) {
+    func ensureDirectoryExists(_ url: URL, permissions: mode_t = 0o755) {
         #if DEBUG
         guard !PreviewEnvironment.isRunningInPreview else { return }
         #endif
+        var existingStat = stat()
+        if lstat(url.path, &existingStat) == 0 {
+            guard (existingStat.st_mode & S_IFMT) == S_IFDIR else {
+                Logfile.policy.error("[ConfigStore] Refusing non-directory/symlink at \(url.path, privacy: .public)")
+                return
+            }
+            _ = chmod(url.path, permissions)
+            return
+        }
         let attributes: [FileAttributeKey: Any] = [.posixPermissions: Int(permissions)]
         do {
             try FileManager.default.createDirectory(
@@ -91,7 +100,7 @@ final class ConfigStore: @unchecked Sendable {
             return ConfigLoadResult(
                 apps: [:],
                 isDisabled: false,
-                allowIncomingCalls: true,
+                allowIncomingCalls: false,
                 autoLockTimeoutMinutes: userDefaults.integer(forKey: "autoLockTimeoutMinutes")
             )
         }
@@ -111,7 +120,7 @@ final class ConfigStore: @unchecked Sendable {
             save(
                 apps: apps,
                 isDisabled: config.isDisabled,
-                allowIncomingCalls: config.allowIncomingCalls ?? true,
+                allowIncomingCalls: config.allowIncomingCalls ?? false,
                 autoLockTimeoutMinutes: autoLockTimeout
             )
         }
@@ -119,7 +128,7 @@ final class ConfigStore: @unchecked Sendable {
         return ConfigLoadResult(
             apps: apps,
             isDisabled: config.isDisabled,
-            allowIncomingCalls: config.allowIncomingCalls ?? true,
+            allowIncomingCalls: config.allowIncomingCalls ?? false,
             autoLockTimeoutMinutes: autoLockTimeout
         )
     }
@@ -128,7 +137,7 @@ final class ConfigStore: @unchecked Sendable {
     func save(
         apps map: [String: LockedAppConfig],
         isDisabled: Bool,
-        allowIncomingCalls: Bool = true,
+        allowIncomingCalls: Bool = false,
         autoLockTimeoutMinutes: Int = 0
     ) -> Bool {
         #if DEBUG
@@ -138,7 +147,13 @@ final class ConfigStore: @unchecked Sendable {
         encoder.outputFormat = .binary
 
         do {
-            ensureDirectoryExists(userDirectoryURL, permissions: 0o777)
+            ensureDirectoryExists(baseDirectoryURL, permissions: 0o1777)
+            ensureDirectoryExists(userDirectoryURL, permissions: 0o755)
+            var dirStat = stat()
+            guard lstat(userDirectoryURL.path, &dirStat) == 0,
+                  (dirStat.st_mode & S_IFMT) == S_IFDIR else {
+                return false
+            }
 
             let userConfig = UserConfig(
                 isDisabled: isDisabled,
