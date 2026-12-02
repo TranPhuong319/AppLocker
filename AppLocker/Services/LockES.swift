@@ -22,7 +22,7 @@ class LockES {
     var lockedApps: [String: LockedAppConfig] = [:]  // keyed by path
     var allApps: [InstalledApp] = []
     var isProtectionDisabled: Bool = false
-    var allowIncomingCalls: Bool = true
+    var allowIncomingCalls: Bool = false
     var autoLockTimeoutMinutes: Int = 0
 
     @ObservationIgnored

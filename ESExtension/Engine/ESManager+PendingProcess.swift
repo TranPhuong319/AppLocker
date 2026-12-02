@@ -46,10 +46,11 @@ extension ESManager {
     func processPendingBatch(
         approved: [Int32],
         rejected: [Int32],
-        rejectionReason: String = AuthDecisionReason.userCancel.rawValue
+        rejectionReason: String = AuthDecisionReason.userCancel.rawValue,
+        callerUID: uid_t? = nil
     ) -> Bool {
-        let approvedCount = processApprovedPIDs(approved)
-        let rejectedCount = processRejectedPIDs(rejected, reason: rejectionReason)
+        let approvedCount = processApprovedPIDs(approved, callerUID: callerUID)
+        let rejectedCount = processRejectedPIDs(rejected, reason: rejectionReason, callerUID: callerUID)
         let processedCount = approvedCount + rejectedCount
 
         return processedCount > 0 || (approved.isEmpty && rejected.isEmpty)
@@ -85,13 +86,25 @@ extension ESManager {
 
     private func validateAndConsumePendingPID(
         _ rawPID: Int32,
-        actionName: String
+        actionName: String,
+        callerUID: uid_t?
     ) -> ValidatedPendingApp? {
         let pid = pid_t(rawPID)
         guard pid > 0 else { return nil }
 
-        let savedEntry = pendingPIDLock.withLock {
-            pendingVerificationProcesses.removeValue(forKey: pid)
+        let savedEntry = pendingPIDLock.withLock { () -> PendingProcessRecord? in
+            guard let existing = pendingVerificationProcesses[pid] else { return nil }
+            if let callerUID, existing.notification.uid != callerUID {
+                Logfile.esSecurity.error(
+                    """
+                    [PendingProcess] Cross-UID \(actionName, privacy: .public) denied for \
+                    PID \(pid, privacy: .public): callerUID=\(callerUID, privacy: .public), \
+                    ownerUID=\(existing.notification.uid, privacy: .public)
+                    """
+                )
+                return nil
+            }
+            return pendingVerificationProcesses.removeValue(forKey: pid)
         }
 
         guard let entry = savedEntry else { return nil }
@@ -116,10 +129,10 @@ extension ESManager {
         }
     }
 
-    private func processApprovedPIDs(_ approved: [Int32]) -> Int {
+    private func processApprovedPIDs(_ approved: [Int32], callerUID: uid_t?) -> Int {
         var processedCount = 0
         for rawPID in approved {
-            guard let item = validateAndConsumePendingPID(rawPID, actionName: "Approved") else {
+            guard let item = validateAndConsumePendingPID(rawPID, actionName: "Approved", callerUID: callerUID) else {
                 continue
             }
             let pid = item.pid
@@ -145,10 +158,10 @@ extension ESManager {
         return processedCount
     }
 
-    private func processRejectedPIDs(_ rejected: [Int32], reason: String) -> Int {
+    private func processRejectedPIDs(_ rejected: [Int32], reason: String, callerUID: uid_t?) -> Int {
         var processedCount = 0
         for rawPID in rejected {
-            guard let item = validateAndConsumePendingPID(rawPID, actionName: "Rejected") else {
+            guard let item = validateAndConsumePendingPID(rawPID, actionName: "Rejected", callerUID: callerUID) else {
                 continue
             }
             let pid = item.pid

@@ -303,8 +303,8 @@ extension AuditFixesRegressionTests {
 
         lockES.setProtectionDisabled(true)
         #expect(lockES.isProtectionDisabled == false)
-        lockES.setAllowIncomingCalls(false)
-        #expect(lockES.allowIncomingCalls == true)
+        lockES.setAllowIncomingCalls(true)
+        #expect(lockES.allowIncomingCalls == false)
         lockES.setAutoLockTimeoutMinutes(15)
         #expect(lockES.autoLockTimeoutMinutes == 0)
     }

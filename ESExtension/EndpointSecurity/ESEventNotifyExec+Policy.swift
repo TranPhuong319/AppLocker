@@ -125,33 +125,11 @@ extension ESManager {
         guard isTelephonyApp else { return false }
 
         let (userAllowsIncoming, isRinging) = stateLock.withLock {
-            (self.allowIncomingCallsByUID[uid] ?? true, self.isIncomingCallActive)
+            (self.allowIncomingCallsByUID[uid] ?? false, self.incomingCallActiveByUID[uid] ?? false)
         }
-        guard userAllowsIncoming else { return false }
-
-        let isCallActive = isRinging || isSharingActivityLevelPhoneCall()
-        guard isCallActive else { return false }
+        guard userAllowsIncoming, isRinging else { return false }
 
         return isValidAppleTelephonyBinary(path: path)
-    }
-
-    private func isSharingActivityLevelPhoneCall() -> Bool {
-        var token: Int32 = 0
-        guard notify_register_check("com.apple.sharing.activity-level-changed", &token) == NOTIFY_STATUS_OK else {
-            return false
-        }
-        defer { notify_cancel(token) }
-
-        var state: UInt64 = 0
-        guard notify_get_state(token, &state) == NOTIFY_STATUS_OK else {
-            return false
-        }
-
-        Logfile.endpointSecurity.debug(
-            "[NotifyExec] com.apple.sharing.activity-level-changed state: \(state, privacy: .public)"
-        )
-
-        return state == 14
     }
 
     private func isValidAppleTelephonyBinary(path: String) -> Bool {

@@ -43,15 +43,10 @@ extension ESManager {
         Logfile.esXPC.debug("[ESConnections] Removed XPC connection - total=\(count, privacy: .public)")
     }
 
-    // Pick active connection for a specific UID, fallback to any available connection.
-    func pickAppConnection(forUID uid: uid_t? = nil) -> NSXPCConnection? {
+    // Pick active connection for a specific UID without cross-UID fallback.
+    func pickAppConnection(forUID uid: uid_t) -> NSXPCConnection? {
         let boxed = xpcConnectionLock.withLock { () -> XPCConn? in
-            if let uid = uid {
-                if let matched = self.activeConnections.first(where: { $0.uid == uid }) {
-                    return matched
-                }
-            }
-            return self.activeConnections.first
+            self.activeConnections.first(where: { $0.uid == uid })
         }
         return boxed?.connection
     }

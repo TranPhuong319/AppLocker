@@ -39,7 +39,7 @@ extension ESManager {
 
     private func notifyPendingProcessExitIfNeeded(pid: pid_t, uid: uid_t) {
         guard removePendingVerification(pid: pid), pid > 0 else { return }
-        if let conn = pickAppConnection(forUID: uid) ?? pickAppConnection(),
+        if let conn = pickAppConnection(forUID: uid),
            let proxy = conn.remoteObjectProxyWithErrorHandler({ error in
                Logfile.esXPC.error("[ESExit] XPC notifyProcessExited error: \(String(describing: error))")
            }) as? ESXPCProtocol {
@@ -57,6 +57,12 @@ extension ESManager {
             if self.lastKnownMainAppPID == pid {
                 self.lastKnownMainAppPID = nil
                 self.lastKnownMainAppPIDVersion = nil
+            }
+            for uid in authenticatedMainAppsByUID.keys where authenticatedMainAppsByUID[uid]?.pid == pid {
+                authenticatedMainAppsByUID.removeValue(forKey: uid)
+            }
+            for uid in lastKnownMainAppsByUID.keys where lastKnownMainAppsByUID[uid]?.pid == pid {
+                lastKnownMainAppsByUID.removeValue(forKey: uid)
             }
         }
         Logfile.endpointSecurity.info("[Guardian] Main App (PID: \(pid, privacy: .public)) exited.")

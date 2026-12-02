@@ -13,7 +13,7 @@ struct SecuritySettingsTab: View {
 
     private var installer = ExtensionInstaller.shared
     @State private var isProtectionEnabled: Bool = !LockES.shared.isProtectionDisabled
-    @State private var allowIncomingCalls: Bool = true
+    @State private var allowIncomingCalls: Bool = false
     @State private var autoLockTimeoutMinutes: Int = 0
     @State private var isAuthenticating: Bool = false
     @AppStorage("batchAuthCountdownSeconds") private var authCountdownSeconds: Double = 30
