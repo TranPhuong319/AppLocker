@@ -57,10 +57,12 @@ struct DiagnosticsSettingsTab: View {
             }
             .task {
                 guard !isMock else { return }
-                logStore.selectedTimeRange = storedTimeRange
-                logStore.selectedSubsystem = storedSubsystem
-                logStore.selectedLevel = storedLevel
-                logStore.startPolling(initiallyPaused: controlActiveState == .inactive)
+                logStore.startPolling(
+                    initiallyPaused: controlActiveState == .inactive,
+                    timeRange: storedTimeRange,
+                    subsystem: storedSubsystem,
+                    level: storedLevel
+                )
             }
             .onChange(of: controlActiveState) { _, newValue in
                 guard !isMock else { return }
@@ -120,6 +122,7 @@ struct LogRowCopyButton: View {
     let entry: AppLogEntry
     let dateFormatter: DateFormatter
     @State private var isCopied: Bool = false
+    @State private var copyResetTask: Task<Void, Never>?
 
     var body: some View {
         Button(action: copyEntry) {
@@ -142,8 +145,14 @@ struct LogRowCopyButton: View {
         withAnimation {
             isCopied = true
         }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.5))
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(1.5))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
             withAnimation {
                 isCopied = false
             }

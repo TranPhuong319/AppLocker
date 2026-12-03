@@ -10,9 +10,12 @@ import SwiftUI
 
 /// View ghi nhận và hiển thị phím tắt người dùng chọn (Shortcut Recorder)
 struct ShortcutRecorderView: View {
+    private static let recorderDidStartNotification = Notification.Name("shortcutRecorderDidStart")
+
     let shortcut: HotKeyShortcut?
     let onSave: (HotKeyShortcut?) -> Void
 
+    @State private var recorderID = UUID()
     @State private var isRecording: Bool = false
     @State private var eventMonitor: Any?
 
@@ -40,6 +43,17 @@ struct ShortcutRecorderView: View {
         )
         .onDisappear {
             stopRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .settingsWindowWillClose)) { _ in
+            stopRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            stopRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.recorderDidStartNotification)) { note in
+            if (note.object as? UUID) != recorderID {
+                stopRecording()
+            }
         }
     }
 
@@ -85,6 +99,8 @@ struct ShortcutRecorderView: View {
     }
 
     private func startRecording() {
+        stopRecording()
+        NotificationCenter.default.post(name: Self.recorderDidStartNotification, object: recorderID)
         isRecording = true
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
             if event.keyCode == UInt16(kVK_Escape) {

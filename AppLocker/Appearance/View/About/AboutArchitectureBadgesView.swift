@@ -8,11 +8,10 @@
 import SwiftUI
 
 struct AboutArchitectureBadgesView: View {
-    @State private var isExtensionActive: Bool
     @State private var showSystemInfo: Bool = false
 
-    init(isExtensionActive: Bool? = nil) {
-        _isExtensionActive = State(initialValue: isExtensionActive ?? !LockES.shared.isProtectionDisabled)
+    private var isExtensionActive: Bool {
+        ExtensionInstaller.shared.isInstalled
     }
 
     var body: some View {
@@ -30,9 +29,6 @@ struct AboutArchitectureBadgesView: View {
             )
 
             architectureButton
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .protectionStatusDidChange)) { _ in
-            isExtensionActive = !LockES.shared.isProtectionDisabled
         }
     }
 

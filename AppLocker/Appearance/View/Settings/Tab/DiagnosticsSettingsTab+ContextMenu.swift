@@ -112,14 +112,21 @@ extension DiagnosticsSettingsTab {
 
     @ViewBuilder
     var statusText: some View {
-        let count = collapseRepeatingLogs ? displayEntries.count : logStore.filteredEntries.count
-        let total = logStore.filteredEntries.count
-        Text(collapseRepeatingLogs && count < total ? "\(count) events (\(total) total)" : "\(total) entries")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(count)))
-            .animation(.snappy(duration: 0.25), value: count)
+        let count = displayEntries.count
+        let total = totalMatchedRowCount
+        let rawTotal = logStore.filteredEntries.count
+        Group {
+            if count < total || (collapseRepeatingLogs && count < rawTotal) {
+                Text("\(count) events (\(rawTotal) total)")
+            } else {
+                Text("\(rawTotal) entries")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .contentTransition(.numericText(value: Double(count)))
+        .animation(.snappy(duration: 0.25), value: count)
     }
 
     var loadingPlaceholder: some View {
@@ -214,7 +221,7 @@ extension DiagnosticsSettingsTab {
             isAtBottom: $isAtBottom,
             triggerScrollToBottom: scrollToBottomTrigger
         ))
-        .onChange(of: displayEntries.count) { _, _ in
+        .onChange(of: displayEntries.last?.id) { _, _ in
             guard isAtBottom, !selectionManager.hasSelection else { return }
             scrollToBottomTrigger += 1
         }

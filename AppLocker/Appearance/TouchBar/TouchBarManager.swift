@@ -46,10 +46,9 @@ final class TouchBarManager: NSObject {
                 forName: NSWindow.willBeginSheetNotification,
                 object: window,
                 queue: .main
-            ) { [weak self] notification in
-                let sheetWindow = notification.userInfo?["NSWindow"] as? NSWindow
-                MainActor.assumeIsolated {
-                    self?.handleWillBeginSheet(sheetWindow)
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.applyCurrentTouchBar()
                 }
             }
         }
@@ -62,11 +61,6 @@ final class TouchBarManager: NSObject {
         } else {
             applyCurrentTouchBar()
         }
-    }
-
-    private func handleWillBeginSheet(_ sheetWindow: NSWindow?) {
-        guard let sheetWindow else { return }
-        sheetWindow.touchBar = makeTouchBar(for: appState.activeTouchBar)
     }
 
     @objc private func handleSelectionDidChange(_ notification: Notification) {
@@ -104,7 +98,7 @@ extension TouchBarManager: NSTouchBarDelegate {
     ) -> NSTouchBarItem? {
         switch identifier {
         case .searchItem:
-            return SearchTouchBarItem(identifier: identifier)
+            return SearchTouchBarItem(identifier: identifier, appState: appState)
         case .addAppItem:
             return NSButtonTouchBarItem(
                 identifier: identifier,
@@ -197,8 +191,10 @@ extension TouchBarManager: NSTouchBarDelegate {
             accessibilityDescription: String(localized: "Review missing applications")
         )
         item.bezelColor = .systemOrange
-        observeOnMainActor(owner: item) { barItem in
-            barItem.title = "\(AppState.shared.confirmedMissingApps.count)"
+        let state = appState
+        observeOnMainActor(owner: item) { [weak state] barItem in
+            guard let state else { return }
+            barItem.title = "\(state.confirmedMissingApps.count)"
         }
         return item
     }
@@ -211,8 +207,10 @@ extension TouchBarManager: NSTouchBarDelegate {
             action: #selector(AppState.showDeleteQueueSheet)
         )
         item.bezelColor = .systemRed
-        observeOnMainActor(owner: item) { barItem in
-            let count = AppState.shared.deleteQueue.count
+        let state = appState
+        observeOnMainActor(owner: item) { [weak state] barItem in
+            guard let state else { return }
+            let count = state.deleteQueue.count
             barItem.title = String(localized: "Waiting to unlock \(count) application(s)...")
         }
         return item

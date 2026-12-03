@@ -27,16 +27,19 @@ func observeOnMainActor<Owner: AnyObject & Sendable>(
 
 @MainActor
 final class SearchTouchBarItem: NSPopoverTouchBarItem, NSSearchFieldDelegate {
+    private let appState: AppState
     private let searchField = NSSearchField()
     private var isUpdatingFromState = false
     private var isPopoverShown = false
 
-    override init(identifier: NSTouchBarItem.Identifier) {
+    init(identifier: NSTouchBarItem.Identifier, appState: AppState = .shared) {
+        self.appState = appState
         super.init(identifier: identifier)
         setupItem()
     }
 
     required init?(coder: NSCoder) {
+        self.appState = .shared
         super.init(coder: coder)
         setupItem()
     }
@@ -44,8 +47,8 @@ final class SearchTouchBarItem: NSPopoverTouchBarItem, NSSearchFieldDelegate {
     override func showPopover(_ sender: Any?) {
         super.showPopover(sender)
         isPopoverShown = true
-        if !AppState.shared.isSearchPresented {
-            AppState.shared.isSearchPresented = true
+        if !appState.isSearchPresented {
+            appState.isSearchPresented = true
         }
         searchField.window?.makeFirstResponder(searchField)
     }
@@ -53,15 +56,15 @@ final class SearchTouchBarItem: NSPopoverTouchBarItem, NSSearchFieldDelegate {
     override func dismissPopover(_ sender: Any?) {
         super.dismissPopover(sender)
         isPopoverShown = false
-        if AppState.shared.isSearchPresented {
-            AppState.shared.isSearchPresented = false
+        if appState.isSearchPresented {
+            appState.isSearchPresented = false
         }
     }
 
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSSearchField else { return }
         isUpdatingFromState = true
-        AppState.shared.searchTextLockApps = field.stringValue
+        appState.searchTextLockApps = field.stringValue
         isUpdatingFromState = false
     }
 
@@ -83,8 +86,8 @@ final class SearchTouchBarItem: NSPopoverTouchBarItem, NSSearchFieldDelegate {
         self.popoverTouchBar = childTouchBar
 
         observeOnMainActor(owner: self) { item in
-            let text = AppState.shared.searchTextLockApps
-            let isPresented = AppState.shared.isSearchPresented
+            let text = item.appState.searchTextLockApps
+            let isPresented = item.appState.isSearchPresented
             if !item.isUpdatingFromState && item.searchField.stringValue != text {
                 item.searchField.stringValue = text
             }

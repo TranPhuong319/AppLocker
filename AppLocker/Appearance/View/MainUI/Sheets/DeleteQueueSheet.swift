@@ -50,9 +50,6 @@ struct DeleteQueueSheet: View {
             minWidth: WindowLayout.deleteQueueMinSize.width,
             minHeight: WindowLayout.deleteQueueMinSize.height
         )
-        .onDisappear {
-            appState.searchTextLockApps = ""
-        }
     }
 
     @ViewBuilder

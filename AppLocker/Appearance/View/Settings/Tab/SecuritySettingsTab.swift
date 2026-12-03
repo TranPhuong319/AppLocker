@@ -64,7 +64,7 @@ struct SecuritySettingsTab: View {
             Label {
                 Text("Security Settings Locked")
             } icon: {
-                Image(systemName: isUnlocked ? "lock.open.fill" : "lock.fill")
+                Image(systemName: "lock.fill")
                     .contentTransition(.symbolEffect(.replace.downUp.byLayer))
             }
         } description: {

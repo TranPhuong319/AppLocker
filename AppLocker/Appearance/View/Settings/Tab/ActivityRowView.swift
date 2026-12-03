@@ -18,6 +18,7 @@ struct ActivityRowView: View {
 
     @State private var isCopied: Bool = false
     @State private var isHovered: Bool = false
+    @State private var copyResetTask: Task<Void, Never>?
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -253,7 +254,8 @@ private extension ActivityRowView {
             isCopied = true
         }
 
-        Task { @MainActor in
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
             do {
                 try await Task.sleep(for: .seconds(1.8))
             } catch is CancellationError {
@@ -264,6 +266,7 @@ private extension ActivityRowView {
                 )
                 return
             }
+            guard !Task.isCancelled else { return }
             withAnimation(.snappy(duration: 0.2)) {
                 isCopied = false
             }
