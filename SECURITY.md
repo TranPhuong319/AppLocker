@@ -14,7 +14,7 @@ We provide security updates and patches for versions running on Apple Endpoint S
 
 ## Security Model & Threat Scope
 
-AppLocker enforces application execution control at the kernel boundary via Apple's **Endpoint Security (`auth_exec`)** framework and macOS system extension architecture.
+AppLocker enforces application execution control at the kernel boundary via Apple's **Endpoint Security (`NOTIFY_EXEC` + `AUTH_SIGNAL`/`AUTH_FILE`)** framework and macOS system extension architecture.
 
 ### In-Scope Vulnerabilities
 - Bypassing application interception while **System Integrity Protection (SIP)** is enabled and the AppLocker System Extension is active and approved.
