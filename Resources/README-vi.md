@@ -109,7 +109,7 @@ sequenceDiagram
 ### 🔐 An Ninh & Chống Can Thiệp
 
 - **Chặn Tín Hiệu & Chống Can Thiệp (`AUTH_SIGNAL`)**: Giám sát và từ chối các tín hiệu POSIX trái phép (`SIGCONT`, `SIGKILL`, `SIGSTOP`) từ bên ngoài nhắm vào các ứng dụng đang bị đóng băng, Daemon bảo mật hoặc AppLocker, ngăn chặn tuyệt đối việc vượt rào bảo vệ.
-- **Xác Thực Hai Chiều ECDSA P-256 (Mutual Authentication)**: Giao tiếp XPC giữa `AppLocker` và `ESExtension` được bảo vệ bằng cơ chế bắt tay mã hóa sinh khóa ngẫu nhiên (Nonce) qua `CryptoKit` (`P256.Signing`).
+- **Xác Thực Chữ Ký Số & Tiến Trình Gọi**: Giao tiếp XPC giữa `AppLocker` và `ESExtension` được xác thực bằng `Security` framework (`SecCodeCopyGuestWithAttributes` + `SecCodeCheckValidity`) dựa trên chứng chỉ ký được ghim (pinned) và `audit_token` để ngăn giả mạo kết nối Mach service.
 - **Xác Minh Tính Toàn Vẹn CDHash**: Trích xuất `audit_token` của tiến trình gọi từ Kernel và đối chiếu với CDHash của file nhị phân trên đĩa nhằm ngăn chặn giả mạo kết nối XPC.
 
 ---

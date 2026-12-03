@@ -109,8 +109,8 @@ sequenceDiagram
 ### 🔐 Security & Anti-Tampering
 
 - **Signal Interception & Anti-Tamper (`AUTH_SIGNAL`)**: Monitors and denies unauthorized external POSIX signals (`SIGCONT`, `SIGKILL`, `SIGSTOP`) directed at suspended target apps, the daemon, or AppLocker, preventing unauthorized bypasses.
-- **Mutual ECDSA P-256 Authentication**: XPC communication between `AppLocker` and `ESExtension` is protected by cryptographic challenge-response handshakes using `CryptoKit` (`P256.Signing`).
-- **Binary Integrity Verification**: The caller's `audit_token` is verified against executable CDHashes to prevent process spoofing and unauthorized Mach service invocations.
+- **Code Signature & Caller Verification**: XPC communication between `AppLocker` and `ESExtension` is verified via Apple's `Security` framework (`SecCodeCopyGuestWithAttributes` + `SecCodeCheckValidity`) against the pinned signing certificate and executable CDHash to prevent process spoofing and unauthorized Mach service invocations.
+- **Binary Integrity Verification**: The caller's `audit_token` is verified against executable CDHashes and designated requirements before any privileged action is processed.
 
 ---
 
