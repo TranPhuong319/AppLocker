@@ -9,7 +9,8 @@
 - **Background Queues & Interop**:
   - CDHash/code-signature inspection, file I/O, `OSLogStore` queries (`LogReader` actor), and ES event processing MUST run on background queues, actors, or non-main Tasks.
   - NEVER perform blocking thread synchronization (`Thread.sleep`, `.wait()`) on `@MainActor`.
-  - Background XPC/C callbacks bridging to the main thread should dispatch via `Task { @MainActor in ... }` or `DispatchQueue.main.async`; observers registered explicitly on `.main` queue may use `MainActor.assumeIsolated`.
+  - Prefer `Task { @MainActor in ... }` over `DispatchQueue.main.async` when dispatching UI/main-actor work from callbacks or observers; observers registered explicitly on `.main` queue may use `MainActor.assumeIsolated` when synchronous execution is required.
+  - For cancellable delayed timeouts across GCD queues in Swift 6 (`ESExtension`), use one-shot `DispatchSource.makeTimerSource` (`DispatchSourceTimer`, `Sendable`) rather than capturing a non-`Sendable` `DispatchWorkItem` across `@Sendable` closures.
 - **Structured Task Cancellation**:
   - Hold references to long-running asynchronous tasks (`Task<Void, Never>?`) and explicitly cancel them (`task?.cancel()`) in `deinit` or during view/window teardown.
 - **Testable Async DI Defaults (`SWIFT_APPROACHABLE_CONCURRENCY`)**:
