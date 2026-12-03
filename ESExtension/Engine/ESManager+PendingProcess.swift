@@ -22,16 +22,23 @@ extension ESManager {
         }
     }
 
-    func isPendingVerification(pid: pid_t) -> Bool {
-        return pendingPIDLock.withLock {
-            pendingVerificationProcesses[pid] != nil
+    func isPendingVerification(pid: pid_t, expectedToken: audit_token_t? = nil) -> Bool {
+        pendingPIDLock.withLock {
+            guard let existing = pendingVerificationProcesses[pid] else { return false }
+            guard let expectedToken else { return true }
+            return audit_token_to_pidversion(existing.token) == audit_token_to_pidversion(expectedToken)
         }
     }
 
     @discardableResult
-    func removePendingVerification(pid: pid_t) -> Bool {
-        return pendingPIDLock.withLock {
-            pendingVerificationProcesses.removeValue(forKey: pid) != nil
+    func removePendingVerification(pid: pid_t, expectedToken: audit_token_t? = nil) -> Bool {
+        pendingPIDLock.withLock {
+            guard let existing = pendingVerificationProcesses[pid] else { return false }
+            if let expectedToken,
+               audit_token_to_pidversion(existing.token) != audit_token_to_pidversion(expectedToken) {
+                return false
+            }
+            return pendingVerificationProcesses.removeValue(forKey: pid) != nil
         }
     }
 

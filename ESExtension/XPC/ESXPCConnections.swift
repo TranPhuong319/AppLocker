@@ -46,7 +46,7 @@ extension ESManager {
     // Pick active connection for a specific UID without cross-UID fallback.
     func pickAppConnection(forUID uid: uid_t) -> NSXPCConnection? {
         let boxed = xpcConnectionLock.withLock { () -> XPCConn? in
-            self.activeConnections.first(where: { $0.uid == uid })
+            self.activeConnections.last(where: { $0.uid == uid })
         }
         return boxed?.connection
     }

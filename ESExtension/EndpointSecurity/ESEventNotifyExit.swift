@@ -12,6 +12,7 @@ import os
 struct ExitEventContext: Sendable {
     let exitingPID: pid_t
     let exitingUID: uid_t
+    var exitingToken: audit_token_t?
     let isMainApp: Bool
     let exitStat: Int32
 }
@@ -19,11 +20,13 @@ struct ExitEventContext: Sendable {
 extension ESManager {
     func handleNotifyExit(client: OpaquePointer, message: ESMessage) {
         let process = message.pointee.process
-        let exitingPID = audit_token_to_pid(process.pointee.audit_token)
-        let exitingUID = audit_token_to_euid(process.pointee.audit_token)
+        let token = process.pointee.audit_token
+        let exitingPID = audit_token_to_pid(token)
+        let exitingUID = audit_token_to_euid(token)
         let context = ExitEventContext(
             exitingPID: exitingPID,
             exitingUID: exitingUID,
+            exitingToken: token,
             isMainApp: isMainAppProcess(process),
             exitStat: message.pointee.event.exit.stat
         )
@@ -31,14 +34,18 @@ extension ESManager {
     }
 
     func evaluateNotifyExit(context: ExitEventContext) {
-        notifyPendingProcessExitIfNeeded(pid: context.exitingPID, uid: context.exitingUID)
+        notifyPendingProcessExitIfNeeded(
+            pid: context.exitingPID,
+            uid: context.exitingUID,
+            token: context.exitingToken
+        )
 
         guard context.isMainApp else { return }
-        handleMainAppExit(pid: context.exitingPID, exitStat: context.exitStat)
+        handleMainAppExit(pid: context.exitingPID, uid: context.exitingUID, exitStat: context.exitStat)
     }
 
-    private func notifyPendingProcessExitIfNeeded(pid: pid_t, uid: uid_t) {
-        guard removePendingVerification(pid: pid), pid > 0 else { return }
+    private func notifyPendingProcessExitIfNeeded(pid: pid_t, uid: uid_t, token: audit_token_t?) {
+        guard removePendingVerification(pid: pid, expectedToken: token), pid > 0 else { return }
         if let conn = pickAppConnection(forUID: uid),
            let proxy = conn.remoteObjectProxyWithErrorHandler({ error in
                Logfile.esXPC.error("[ESExit] XPC notifyProcessExited error: \(String(describing: error))")
@@ -48,7 +55,7 @@ extension ESManager {
         }
     }
 
-    private func handleMainAppExit(pid: pid_t, exitStat: Int32) {
+    private func handleMainAppExit(pid: pid_t, uid: uid_t, exitStat: Int32) {
         processIDLock.withLock {
             if self.authenticatedMainAppPID == pid {
                 self.authenticatedMainAppPID = nil
@@ -58,11 +65,11 @@ extension ESManager {
                 self.lastKnownMainAppPID = nil
                 self.lastKnownMainAppPIDVersion = nil
             }
-            for uid in authenticatedMainAppsByUID.keys where authenticatedMainAppsByUID[uid]?.pid == pid {
-                authenticatedMainAppsByUID.removeValue(forKey: uid)
+            for uidKey in authenticatedMainAppsByUID.keys where authenticatedMainAppsByUID[uidKey]?.pid == pid {
+                authenticatedMainAppsByUID.removeValue(forKey: uidKey)
             }
-            for uid in lastKnownMainAppsByUID.keys where lastKnownMainAppsByUID[uid]?.pid == pid {
-                lastKnownMainAppsByUID.removeValue(forKey: uid)
+            for uidKey in lastKnownMainAppsByUID.keys where lastKnownMainAppsByUID[uidKey]?.pid == pid {
+                lastKnownMainAppsByUID.removeValue(forKey: uidKey)
             }
         }
         Logfile.endpointSecurity.info("[Guardian] Main App (PID: \(pid, privacy: .public)) exited.")
@@ -74,22 +81,16 @@ extension ESManager {
             return
         }
 
-        scheduleGuardianWatchdog(stat: exitStat)
+        scheduleGuardianWatchdog(uid: uid, stat: exitStat)
     }
 
-    private func scheduleGuardianWatchdog(stat: Int32) {
+    private func scheduleGuardianWatchdog(uid userUID: uid_t, stat: Int32) {
         Logfile.endpointSecurity.warning(
             """
             [Guardian] Unexpected Main App termination detected (stat: \(stat, privacy: .public))! \
             Launching watchdog (10s delay)...
             """
         )
-
-        let uid = stateLock.withLock { activeUserUID }
-        guard let userUID = uid else {
-            Logfile.endpointSecurity.error("[Guardian] No active User UID found. Cannot kickstart.")
-            return
-        }
 
         let delay = guardianWatchdogDelay
         #if DEBUG
@@ -103,7 +104,10 @@ extension ESManager {
             guard let self else { return }
             Logfile.endpointSecurity.debug("[Guardian] Watchdog checking if Main App has recovered...")
 
-            let isAppRunning = self.processIDLock.withLock { self.authenticatedMainAppPID != nil }
+            let isAppRunning = self.processIDLock.withLock {
+                self.authenticatedMainAppsByUID[userUID] != nil
+                    || (self.authenticatedMainAppsByUID.isEmpty && self.authenticatedMainAppPID != nil)
+            }
             if isAppRunning {
                 Logfile.endpointSecurity.info("[Guardian] Main App recovered via launchd. Watchdog cancelled.")
             } else {
