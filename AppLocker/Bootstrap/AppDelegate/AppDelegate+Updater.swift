@@ -24,7 +24,6 @@ extension AppDelegate {
     private func handlePendingUpdateChange(hasUpdate: Bool) {
         guard hasUpdate else {
             Logfile.app.debug("[Updater] No update found (silent check)")
-            NSApp.dockTile.badgeLabel = nil
             clearUpdateNotification()
             return
         }

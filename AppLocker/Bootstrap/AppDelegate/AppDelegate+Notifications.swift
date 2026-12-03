@@ -83,7 +83,6 @@ extension AppDelegate: @MainActor UNUserNotificationCenterDelegate {
     }
 
     func clearUpdateNotification() {
-        UNUserNotificationCenter.current().setBadgeCount(0)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [
             Self.updateNotificationIdentifier
         ])

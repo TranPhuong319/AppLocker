@@ -96,10 +96,16 @@ struct WelcomeView: View {
                             if case .button(index: 0, _) = response {
                                 guard !isMock else { return }
                                 UserDefaults.standard.set(false, forKey: "isFirstStart")
-                                NSApp.appDelegate?.registerAgentWithoutImmediateLaunch()
                                 WelcomeWindowController.shared?.isCompletingOnboarding = true
                                 WelcomeWindowController.shared?.window?.close()
-                                NSApp.appDelegate?.launchConfig()
+                                Task { @MainActor in
+                                    #if !DEBUG
+                                    if await NSApp.appDelegate?.handoverToLaunchdIfManual() == true {
+                                        return
+                                    }
+                                    #endif
+                                    NSApp.appDelegate?.launchConfig()
+                                }
                             }
                         },
                         label: {

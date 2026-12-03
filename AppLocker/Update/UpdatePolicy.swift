@@ -64,6 +64,7 @@ final class BetaFeedResolver {
     }
 
     private var cachedBetaFeed: CachedBetaFeed?
+    private var inFlightTask: Task<Bool, Never>?
     private(set) var currentBetaFeedURL: String?
     private(set) var hasNoActiveBetaRelease = false
     private(set) var lastBetaFetchFailed = false
@@ -84,6 +85,20 @@ final class BetaFeedResolver {
     }
 
     func fetchLatestBeta() async -> Bool {
+        if let inFlightTask {
+            return await inFlightTask.value
+        }
+        let task = Task { [weak self] () -> Bool in
+            guard let self else { return false }
+            return await self.performFetchLatestBeta()
+        }
+        inFlightTask = task
+        let result = await task.value
+        inFlightTask = nil
+        return result
+    }
+
+    private func performFetchLatestBeta() async -> Bool {
         if let cached = cachedBetaFeed, now().timeIntervalSince(cached.fetchedAt) < ttl {
             currentBetaFeedURL = cached.url
             hasNoActiveBetaRelease = false

@@ -7,18 +7,39 @@
 
 import AppKit
 import Foundation
+import os
 import Sparkle
 
 // MARK: - UpdaterDelegate (SINGLE INSTANCE, NO SINGLETON)
-final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
+final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
+    private struct State: Sendable {
+        var betaFeedURL: String?
+        var channel: Channel = .stable
+        var downloadState: UpdateDownloadState = .notDownloaded
+    }
 
-    var betaFeedURL: String?
-    var channel: Channel = .stable
-    var downloadState: UpdateDownloadState = .notDownloaded
+    private let stateLock = OSAllocatedUnfairLock(initialState: State())
+
+    var betaFeedURL: String? {
+        get { stateLock.withLock { $0.betaFeedURL } }
+        set { stateLock.withLock { $0.betaFeedURL = newValue } }
+    }
+
+    var channel: Channel {
+        get { stateLock.withLock { $0.channel } }
+        set { stateLock.withLock { $0.channel = newValue } }
+    }
+
+    var downloadState: UpdateDownloadState {
+        get { stateLock.withLock { $0.downloadState } }
+        set { stateLock.withLock { $0.downloadState = newValue } }
+    }
 
     // Feed URL override
     func feedURLString(for updater: SPUUpdater) -> String? {
-        UpdatePolicy.feedURLString(channel: channel, betaFeedURL: betaFeedURL)
+        stateLock.withLock { state in
+            UpdatePolicy.feedURLString(channel: state.channel, betaFeedURL: state.betaFeedURL)
+        }
     }
 
     // MARK: Sparkle callbacks
@@ -94,14 +115,11 @@ final class AppUpdater: NSObject {
         )
         observeUserDefaults()
 
+        updaterController.startUpdater()
         if delegate.channel == .beta {
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                _ = await self.fetchLatestBeta()
-                self.updaterController.startUpdater()
+                _ = await self?.fetchLatestBeta()
             }
-        } else {
-            updaterController.startUpdater()
         }
     }
 

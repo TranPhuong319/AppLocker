@@ -26,24 +26,6 @@ extension AppDelegate {
         ProcessInfo.processInfo.environment["LAUNCHED_BY_LAUNCHD"] == "1"
     }
 
-    func registerAgentWithoutImmediateLaunch() {
-        #if DEBUG
-        Logfile.app.debug("[Agent] Skipping registerAgentWithoutImmediateLaunch in DEBUG mode")
-        #else
-        manageAgent(action: .install)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = ["stop", Self.plistName]
-        do {
-            try process.run()
-        } catch {
-            Logfile.app.error(
-                "[Agent] Failed to stop agent via launchctl: \(error.localizedDescription, privacy: .public)"
-            )
-        }
-        #endif
-    }
-
     @discardableResult
     func manageAgent(
         plistName: String = AppDelegate.plistName,
