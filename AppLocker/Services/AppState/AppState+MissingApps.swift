@@ -47,7 +47,9 @@ extension AppState {
         for path in paths {
             self.missingAppTimestamps.removeValue(forKey: path)
         }
-        self.refreshAppLists()
+        if isMock {
+            self.refreshAppLists()
+        }
     }
 
     func deleteMissingApps(for paths: [String]) {
@@ -72,7 +74,9 @@ extension AppState {
         for path in paths {
             self.missingAppTimestamps.removeValue(forKey: path)
         }
-        self.refreshAppLists()
+        if isMock {
+            self.refreshAppLists()
+        }
     }
 
     @objc func openMissingApps() {

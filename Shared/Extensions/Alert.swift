@@ -39,7 +39,8 @@ enum AlertShow {
         alert.informativeText = message
         alert.alertStyle = style
 
-        let displayedButtons = Array(buttons.prefix(3))
+        let sourceButtons = buttons.isEmpty ? ["OK"] : buttons
+        let displayedButtons = Array(sourceButtons.prefix(3))
         for (index, buttonTitle) in displayedButtons.enumerated() {
             let button = alert.addButton(withTitle: buttonTitle)
             button.hasDestructiveAction = (index == destructiveIndex)

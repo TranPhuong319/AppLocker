@@ -33,20 +33,6 @@ struct LockedAppConfig: Codable, Hashable, Sendable {
         self.cdhash = cdhash
         self.isHidden = isHidden
     }
-
-    #if DEBUG
-    /// Convenience initializer for mock data in Previews
-    static func mock(for app: InstalledApp) -> LockedAppConfig {
-        LockedAppConfig(
-            bundleID: app.bundleID,
-            path: app.path,
-            execFile: app.name,
-            name: app.name,
-            cdhash: "mock_cdhash_hash",
-            isHidden: false
-        )
-    }
-    #endif
 }
 
 struct UserConfig: Codable, Sendable {

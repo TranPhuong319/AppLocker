@@ -93,7 +93,6 @@ final class AppScannerService: NSObject {
                 "[AppScannerService] \(path, privacy: .public) interrupt received. Refreshing installed apps..."
             )
             self.refreshInstalledApps()
-            LockES.shared.verifyAndHealLockedCDHashes()
         }
     }
 
@@ -102,10 +101,20 @@ final class AppScannerService: NSObject {
     func refreshInstalledApps() {
         appScanTask?.cancel()
         let bundlePath = selfBundlePath
+        let existingSubfolderApps = installedApps.filter { app in
+            let parentDir = (app.path as NSString).deletingLastPathComponent
+            return !["/Applications", "/System/Applications", "/System/Applications/Utilities"].contains(parentDir)
+        }
 
         appScanTask = Task { @MainActor [weak self] in
             let scanned = await Task.detached(priority: .userInitiated) {
-                AppScannerService.scanApplicationsDirectories(excluding: bundlePath)
+                var apps = AppScannerService.scanApplicationsDirectories(excluding: bundlePath)
+                let knownPaths = Set(apps.map(\.path))
+                for extra in existingSubfolderApps where !knownPaths.contains(extra.path)
+                    && FileManager.default.fileExists(atPath: extra.path) {
+                    apps.append(extra)
+                }
+                return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             }.value
 
             guard let self, !Task.isCancelled else { return }

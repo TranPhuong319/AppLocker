@@ -32,20 +32,12 @@ final class BatchAuthWindowController: NSWindowController, NSWindowDelegate {
         hostingController.sceneBridgingOptions = [.toolbars, .title]
         hostingController.view.setFrameSize(WindowLayout.batchAuthSize)
 
-        let size = WindowLayout.batchAuthSize
-        var config = WindowConfiguration()
-        config.title = String(localized: "Authentication")
-        config.styleMask = [.titled, .closable, .fullSizeContentView]
-        config.titleVisibility = .visible
-        config.titlebarAppearsTransparent = true
-        config.isOpaque = false
-        config.backgroundColor = .clear
-        config.isReleasedWhenClosed = false
-        config.level = .floating
-        config.size = size
-        config.minSize = size
-        config.maxSize = size
-        config.center = true
+        let config = WindowConfiguration(
+            title: String(localized: "Authentication"),
+            sizing: .fixed(WindowLayout.batchAuthSize),
+            level: .floating,
+            titleVisibility: .visible
+        )
 
         let window = WindowManager.createWindow(contentViewController: hostingController, configuration: config)
         let toolbar = NSToolbar(identifier: "BatchAuthToolbar")

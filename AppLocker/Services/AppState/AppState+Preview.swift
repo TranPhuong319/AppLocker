@@ -11,6 +11,19 @@ import Observation
 import SwiftUI
 
 // MARK: - Mocking for Previews
+extension LockedAppConfig {
+    static func mock(for app: InstalledApp) -> LockedAppConfig {
+        LockedAppConfig(
+            bundleID: app.bundleID,
+            path: app.path,
+            execFile: app.name,
+            name: app.name,
+            cdhash: "mock_cdhash_hash",
+            isHidden: false
+        )
+    }
+}
+
 extension AppState {
     static func preview(locked: [InstalledApp] = [], deleteQueue: Set<String> = []) -> AppState {
         let mockManager = LockES()

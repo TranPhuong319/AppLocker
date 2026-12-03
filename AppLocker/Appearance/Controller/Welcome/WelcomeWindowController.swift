@@ -31,23 +31,16 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 
         let bundle = Bundle.main
 
-        var config = WindowConfiguration()
-        config.title = String(localized: "Welcome to \(bundle.appName)")
-        config.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
-        config.titleVisibility = .hidden
-        config.titlebarAppearsTransparent = true
-        config.wantsLayer = true
-        config.isOpaque = false
-        config.backgroundColor = .clear
-        config.size = fixedSize
-        config.minSize = fixedSize
-        config.maxSize = fixedSize
-        config.center = true
+        let config = WindowConfiguration(
+            title: String(localized: "Welcome to \(bundle.appName)"),
+            sizing: .fixed(fixedSize),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            wantsLayer: true
+        )
 
         let window = WindowManager.createWindow(contentViewController: hostingController, configuration: config)
         let toolbar = NSToolbar(identifier: "WelcomeToolbar")
         window.toolbar = toolbar
-        window.isMovableByWindowBackground = false
 
         let controller = WelcomeWindowController(window: window)
         window.delegate = controller

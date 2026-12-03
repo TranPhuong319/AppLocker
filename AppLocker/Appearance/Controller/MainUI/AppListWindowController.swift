@@ -46,18 +46,14 @@ final class AppListWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private static func createMainAppWindow(with contentVC: NSViewController) -> NSWindow {
-        let size = WindowLayout.mainSize
-        var config = WindowConfiguration()
-        config.title = String(localized: "Locked application")
-        config.styleMask = [.titled, .closable, .fullSizeContentView]
-        config.titleVisibility = .visible
-        config.titlebarAppearsTransparent = false
-        config.level = .floating
-        config.size = size
-        config.minSize = size
-        config.maxSize = size
-        config.isOpaque = true
-        config.backgroundColor = .windowBackgroundColor
+        let config = WindowConfiguration(
+            title: String(localized: "Locked application"),
+            sizing: .fixed(WindowLayout.mainSize),
+            surface: .opaque,
+            level: .floating,
+            titleVisibility: .visible,
+            titlebarAppearsTransparent: false
+        )
 
         return WindowManager.createWindow(contentViewController: contentVC, configuration: config)
     }
