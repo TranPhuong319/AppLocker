@@ -7,6 +7,7 @@
 - **Verification Pipeline (`Lint -> Build -> Test`)**: After Swift code changes, run in order (`swiftlint` is gated at `Stop` via `swiftlint-gate`):
   1. `swiftlint lint --strict` (0 warnings, 0 errors).
   2. Prefer Xcode MCP (`BuildProject`, `RunSomeTests`, `RunAllTests`, `XcodeRefreshCodeIssuesInFile`) for Debug incremental builds, unit tests, and diagnostics when an Xcode window is open (`XcodeListWindows`).
+     - **Warning Parity Check**: `BuildProject` omits `warning:` diagnostics in its response (`GetBuildLog` and `XcodeListNavigatorIssues` also default `severity` to `"error"`), and `ESExtension` / `AppLockerTests` do not enable `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES`. After editing `ESExtension`, `Shared`, or `AppLockerTests`, verify zero Swift/Clang warnings via `GetBuildLog(..., severity: "warning")` / `XcodeListNavigatorIssues(..., severity: "warning")` or `xcodebuild build -quiet -scheme AppLocker -destination 'platform=macOS'` (filtering out benign `appintentsmetadataprocessor` lines).
   3. Fall back to `xcodebuild` CLI when specific flags are needed:
      - Tests / TSan: `xcodebuild test -scheme AppLocker -destination 'platform=macOS' [-enableThreadSanitizer YES] -only-testing:AppLockerTests`
      - Release build: `xcodebuild build -scheme AppLocker -configuration Release -destination 'platform=macOS'` (in-project build scripts handle code signing; never override `CODE_SIGN_IDENTITY` or `CODE_SIGNING_REQUIRED`).

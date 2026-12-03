@@ -14,6 +14,7 @@
   - **SwiftUI NavigationSplitView Toolbar Bridging Mandate**:
     - **Absolute Ban on `NSWindow(contentViewController:)` for NavigationSplitView**: Initializing `NSWindow(contentViewController: hostingController)` or manually assigning `window.toolbar = NSToolbar(...)` causes AppKit to hijack toolbar ownership, completely suppressing the native sidebar toggle button `[ | ]` (`com.apple.SwiftUI.navigationSplitView.toggleSidebar`).
     - **Mandatory `contentView` Pattern**: Windows hosting `NavigationSplitView` MUST be initialized via `WindowManager.createWindow(contentView: hostingController.view, configuration: config)` (using `NSWindow(contentRect:styleMask:backing:defer:)`). This allows SwiftUI's AppKit adapter to directly install the native `[ | ]` toggle, `splitViewSeparator`, and bridge toolbar items and `.navigationTitle(...)`.
+    - **Retain `NSHostingController` Explicitly**: Because `WindowManager.createWindow(contentView:)` leaves `window.contentViewController == nil`, the owning `NSWindowController` MUST store `private let hostingController` as a strong property; otherwise ARC immediately deallocates `NSHostingController` at the end of `init()` while `.toolbars`/`.title` scene bridging remains active.
   - **Mandatory Skeleton Configuration**:
     - `styleMask` MUST include `.fullSizeContentView` so SwiftUI canvas expands across the entire window.
     - `titleVisibility = .visible` for windows utilizing `.navigationTitle(...)` in the toolbar (avoid `.hidden` which forcibly suppresses the title).
