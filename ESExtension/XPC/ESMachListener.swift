@@ -105,7 +105,7 @@ extension ESManager: NSXPCListenerDelegate {
         }
 
         // Clear main app PID if this was the last active connection for the main app
-        let wasMainApp = processIDLock.withLock { () -> Bool in
+        let (wasMainApp, disconnectedUIDs) = processIDLock.withLock { () -> (Bool, [uid_t]) in
             let clearedUIDKeys = authenticatedMainAppsByUID.filter { $0.value.pid == pid_t(processID) }.map(\.key)
             for key in clearedUIDKeys {
                 authenticatedMainAppsByUID.removeValue(forKey: key)
@@ -116,13 +116,19 @@ extension ESManager: NSXPCListenerDelegate {
                 Logfile.esXPC.debug(
                     "[ESMachListener] Cleared authenticated main app PID on connection invalidation"
                 )
-                return true
+                return (true, clearedUIDKeys)
             }
-            return !clearedUIDKeys.isEmpty
+            return (!clearedUIDKeys.isEmpty, clearedUIDKeys)
         }
 
         if wasMainApp {
-            handleMainAppDisconnect()
+            if disconnectedUIDs.isEmpty {
+                handleMainAppDisconnect(forUID: nil)
+            } else {
+                for uid in disconnectedUIDs {
+                    handleMainAppDisconnect(forUID: uid)
+                }
+            }
         }
     }
 }

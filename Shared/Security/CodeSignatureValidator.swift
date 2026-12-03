@@ -102,15 +102,19 @@ public enum CodeSignatureValidator: Sendable {
         return true
     }
 
+    /// Resolves the filesystem executable path for a process identifier, returning `nil` if unavailable.
+    public static func processPath(for pid: pid_t) -> String? {
+        guard pid > 0 else { return nil }
+        var pathBuffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+        let length = proc_pidpath(pid, &pathBuffer, UInt32(MAXPATHLEN))
+        guard length > 0 else { return nil }
+        return String(bytes: pathBuffer.prefix(Int(length)), encoding: .utf8)
+    }
+
     /// Safely resolves the filesystem executable path for a process identifier.
     public static func executablePath(for pid: pid_t) -> String {
         guard pid > 0 else { return "PID 0 (Kernel)" }
-        var pathBuffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &pathBuffer, UInt32(MAXPATHLEN))
-        if length > 0, let path = String(bytes: pathBuffer.prefix(Int(length)), encoding: .utf8) {
-            return path
-        }
-        return "Unknown (terminated or permission denied)"
+        return processPath(for: pid) ?? "Unknown (terminated or permission denied)"
     }
 
     /// Validates an NSXPCConnection caller against the provided requirement (defaults to the main app requirement).

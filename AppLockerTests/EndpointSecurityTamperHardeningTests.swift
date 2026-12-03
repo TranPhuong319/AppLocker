@@ -346,5 +346,41 @@ struct DebugTamperBypassTests {
         #expect(sigResp.lastResult == expected)
         #expect(sigResp.lastCache == false)
     }
+
+    @Test("evaluateAuthUnlink allows .DS_Store in protected folder but denies inside protected app bundle")
+    func evaluateAuthUnlinkProtectsBundleMetadata() {
+        let manager = ESManager(isTesting: true)
+        let uid: uid_t = 501
+        let appPath = "/Applications/AppLocker.app"
+
+        let untrustedPID: pid_t = 55_123
+        let untrustedToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(
+            pid: untrustedPID, pidversion: 1, uid: uid
+        )
+
+        let (folderValve, folderResp) = EndpointSecurityTestSupport.makeTestValve(eventType: ES_EVENT_TYPE_AUTH_UNLINK)
+        manager.evaluateAuthUnlink(
+            context: FileAuthEventContext(
+                eventType: ES_EVENT_TYPE_AUTH_UNLINK,
+                processPID: untrustedPID,
+                processAuditToken: untrustedToken,
+                primaryPath: "/Users/Shared/AppLocker/.DS_Store"
+            ),
+            valve: folderValve
+        )
+        #expect(folderResp.lastResult == ES_AUTH_RESULT_ALLOW)
+
+        let (bundleValve, bundleResp) = EndpointSecurityTestSupport.makeTestValve(eventType: ES_EVENT_TYPE_AUTH_UNLINK)
+        manager.evaluateAuthUnlink(
+            context: FileAuthEventContext(
+                eventType: ES_EVENT_TYPE_AUTH_UNLINK,
+                processPID: untrustedPID,
+                processAuditToken: untrustedToken,
+                primaryPath: "\(appPath)/Contents/Resources/.DS_Store"
+            ),
+            valve: bundleValve
+        )
+        #expect(bundleResp.lastResult == ES_AUTH_RESULT_DENY)
+    }
 }
 #endif

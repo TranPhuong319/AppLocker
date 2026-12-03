@@ -17,17 +17,13 @@ private struct LoadedConfigs {
 }
 
 extension ESManager {
-    static var baseConfigDirectory: String { UserConfig.baseDirectoryURL.path }
-
     var activeBaseConfigDirectoryURL: URL {
         customBaseConfigDirectoryURL ?? UserConfig.baseDirectoryURL
     }
 
     /// Đọc cấu hình từ tất cả các file /Users/Shared/AppLocker/<UID>/config.plist và cập nhật vào bộ nhớ ngay lập tức
     func loadInitialConfigSync() {
-        guard let configs = readConfigsFromDisk() else {
-            return
-        }
+        let configs = readConfigsFromDisk()
 
         // Atomic Swap
         self.stateLock.withLock {
@@ -47,14 +43,20 @@ extension ESManager {
         )
     }
 
-    private func readConfigsFromDisk() -> LoadedConfigs? {
+    private func readConfigsFromDisk() -> LoadedConfigs {
         let baseURL = activeBaseConfigDirectoryURL
         let baseDir = baseURL.path
         guard FileManager.default.fileExists(atPath: baseDir) else {
             Logfile.endpointSecurity.debug(
-                "[ESConfig] Base config directory not found at \(baseDir, privacy: .public). Skipping load."
+                "[ESConfig] Base config directory not found at \(baseDir, privacy: .public). Clearing rules."
             )
-            return nil
+            return LoadedConfigs(
+                cdhashes: [:],
+                bundlePaths: [:],
+                bundleIDs: [:],
+                mainExecPaths: [:],
+                incomingCalls: [:]
+            )
         }
 
         var newCDHashes: [uid_t: Set<String>] = [:]
@@ -180,9 +182,10 @@ extension ESManager {
             )
         }
 
+        let watchedSubdirs = max(0, self.configMonitorSources.count - 1)
         Logfile.endpointSecurity.info(
             """
-            [ESConfig] Started monitoring base and \(self.configMonitorSources.count - 1, privacy: .public) \
+            [ESConfig] Started monitoring base and \(watchedSubdirs, privacy: .public) \
             UID subdirectories.
             """
         )
@@ -217,14 +220,17 @@ extension ESManager {
     }
 
     private func scheduleDebouncedConfigReload(refreshMonitors: Bool) {
+        pendingRefreshMonitors = pendingRefreshMonitors || refreshMonitors
         configDebounceTimer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: backgroundProcessingQueue)
         timer.schedule(deadline: .now() + 0.05)
         timer.setEventHandler { [weak self] in
             guard let self else { return }
+            let shouldRefreshMonitors = self.pendingRefreshMonitors
+            self.pendingRefreshMonitors = false
             Logfile.endpointSecurity.debug("[ESConfig] Config directory change detected, reloading config...")
             self.loadInitialConfigSync()
-            if refreshMonitors {
+            if shouldRefreshMonitors {
                 self.startConfigMonitoring()
             }
             timer.cancel()
@@ -248,10 +254,5 @@ extension ESManager {
             }
             Logfile.endpointSecurity.debug("[ESConfig] ES process language updated to: \(code, privacy: .public)")
         }
-    }
-
-    // Read the current language in a thread-safe way.
-    var currentLanguage: String {
-        stateLock.withLock { self.rawCurrentLanguage }
     }
 }

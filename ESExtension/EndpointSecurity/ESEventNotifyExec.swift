@@ -165,7 +165,7 @@ extension ESManager {
         targetPid: pid_t,
         token: audit_token_t
     ) {
-        let alreadyPending = isPendingVerification(pid: targetPid)
+        let alreadyPending = isPendingVerification(pid: targetPid, expectedToken: token)
         guard !alreadyPending else {
             Logfile.endpointSecurity.debug(
                 """

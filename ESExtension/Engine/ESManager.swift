@@ -32,13 +32,16 @@ final class ESManager: NSObject, @unchecked Sendable {
     var protectedDynamicAppBundlePaths: Set<String> = []
     var allowIncomingCallsByUID: [uid_t: Bool] = [:]
     var incomingCallActiveByUID: [uid_t: Bool] = [:]
+    #if DEBUG
     var isIncomingCallActive: Bool {
         get { incomingCallActiveByUID[activeUserUID ?? getuid()] ?? false }
         set { incomingCallActiveByUID[activeUserUID ?? getuid()] = newValue }
     }
+    #endif
     var rawCurrentLanguage: String = Locale.preferredLanguages.first ?? "en"
     var configMonitorSources: [String: DispatchSourceFileSystemObject] = [:]
     var configDebounceTimer: DispatchSourceTimer?
+    var pendingRefreshMonitors = false
     #if DEBUG
     private var _isDebugTamperBypassed = false
     private var debugTamperBypassToken: Int32 = NOTIFY_TOKEN_INVALID
@@ -217,8 +220,7 @@ final class ESManager: NSObject, @unchecked Sendable {
     }
 
     func registerDynamicAppBundlePathIfNeeded(for processID: pid_t) {
-        let execPath = CodeSignatureValidator.executablePath(for: processID)
-        guard execPath.hasPrefix("/") else { return }
+        guard let execPath = CodeSignatureValidator.processPath(for: processID) else { return }
         let rawBundle = URL(fileURLWithPath: execPath).enclosingAppBundleURL.path
         let bundlePath = normalizeFirmlinkPath((rawBundle as NSString).standardizingPath)
         guard bundlePath.hasPrefix("/Applications/"),

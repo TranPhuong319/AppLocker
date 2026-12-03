@@ -190,8 +190,10 @@ class ESClientObject: @unchecked Sendable {
         let nanosUntilDeadline = ESManager.machTimeToNanos(timeRemaining)
         let (_, finalProcessingBudget) = Self.computeDeadlineBudget(nanosUntilDeadline: nanosUntilDeadline)
 
-        manager.emergencyTimerQueue.asyncAfter(
-            deadline: .now() + .nanoseconds(Int(finalProcessingBudget))) {
+        let timeoutTimer = DispatchSource.makeTimerSource(queue: manager.emergencyTimerQueue)
+        timeoutTimer.schedule(deadline: .now() + .nanoseconds(Int(finalProcessingBudget)))
+        timeoutTimer.setEventHandler {
+            timeoutTimer.cancel()
             if valve.respond(ES_AUTH_RESULT_DENY, cache: false) {
                 let path = ESSafetyValve.path(for: message)
                 Logfile.endpointSecurity.error(
@@ -202,9 +204,11 @@ class ESClientObject: @unchecked Sendable {
                 )
             }
         }
+        timeoutTimer.resume()
 
         manager.authorizationProcessingQueue.async {
             handler(message.client, message, valve)
+            timeoutTimer.cancel()
         }
     }
 

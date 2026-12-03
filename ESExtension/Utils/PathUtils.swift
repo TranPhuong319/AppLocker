@@ -26,11 +26,7 @@ func safePath(fromFilePointer filePtr: UnsafePointer<es_file_t>?) -> String? {
 
 // Safely extract executable path for a given PID.
 func processPath(for pid: pid_t) -> String? {
-    guard pid > 0 else { return nil }
-    var pathBuffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
-    let length = proc_pidpath(pid, &pathBuffer, UInt32(MAXPATHLEN))
-    guard length > 0 else { return nil }
-    return String(bytes: pathBuffer.prefix(Int(length)), encoding: .utf8)
+    CodeSignatureValidator.processPath(for: pid)
 }
 
 // Safely extract command-line arguments from exec event.

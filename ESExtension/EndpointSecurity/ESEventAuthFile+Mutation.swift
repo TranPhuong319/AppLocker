@@ -76,7 +76,7 @@ extension ESManager {
 
     func evaluateAuthUnlink(context: FileAuthEventContext, valve: ESSafetyValve) {
         let targetPath = context.primaryPath
-        if !targetPath.isEmpty {
+        if !targetPath.isEmpty && !isAppBundlePath(targetPath) && isInsideProtectedFolder(targetPath) {
             let filename = (targetPath as NSString).lastPathComponent
             if filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.") {
                 _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: true)
@@ -115,7 +115,14 @@ extension ESManager {
 
     func evaluateAuthRename(context: FileAuthEventContext, valve: ESSafetyValve) {
         let srcPath = context.primaryPath
+        let dstPathForCheck: String? = if context.isRenameToNewPath,
+            let dir = context.renameNewDir, let name = context.renameNewFilename {
+            (dir as NSString).appendingPathComponent(name)
+        } else {
+            context.secondaryPath
+        }
         let isConfig = isProtectedConfigPath(srcPath)
+            || (dstPathForCheck.map { isProtectedConfigPath($0) } ?? false)
         let srcIsProtected = isConfig || isInsideProtectedFolder(srcPath) || isAppBundlePath(srcPath)
         let dstIsProtected = isRenameDestinationProtected(context)
 
@@ -124,12 +131,6 @@ extension ESManager {
             return
         }
         let procID = context.signingID
-        let dstPathForCheck: String? = if context.isRenameToNewPath,
-            let dir = context.renameNewDir, let name = context.renameNewFilename {
-            (dir as NSString).appendingPathComponent(name)
-        } else {
-            context.secondaryPath
-        }
         if isAuthorized(
             processPID: context.processPID,
             auditToken: context.processAuditToken,
@@ -283,10 +284,15 @@ extension ESManager {
     func evaluateAuthExchangedata(context: FileAuthEventContext, valve: ESSafetyValve) {
         let file1 = context.primaryPath
         let file2 = context.secondaryPath ?? ""
-        let isProtected = isInsideProtectedFolder(file1) || isInsideProtectedFolder(file2) ||
+        let isConfig = isProtectedConfigPath(file1) || isProtectedConfigPath(file2)
+        let isProtected = isConfig || isInsideProtectedFolder(file1) || isInsideProtectedFolder(file2) ||
                           isAppBundlePath(file1) || isAppBundlePath(file2)
         handleProtectedMutationAuth(
-            context: context, valve: valve, isTargetProtected: isProtected, operationName: "EXCHANGE"
+            context: context,
+            valve: valve,
+            isTargetProtected: isProtected,
+            isConfig: isConfig,
+            operationName: "EXCHANGE"
         )
     }
 
@@ -303,11 +309,17 @@ extension ESManager {
     }
 
     func evaluateAuthClone(context: FileAuthEventContext, valve: ESSafetyValve) {
-        let isProtected = isInsideProtectedFolder(context.primaryPath)
+        let isConfig = isProtectedConfigPath(context.primaryPath)
+        let isProtected = isConfig
+            || isInsideProtectedFolder(context.primaryPath)
             || isAppBundlePath(context.primaryPath)
             || isAppBundlePath(context.secondaryPath ?? "")
         handleProtectedMutationAuth(
-            context: context, valve: valve, isTargetProtected: isProtected, operationName: "CLONE"
+            context: context,
+            valve: valve,
+            isTargetProtected: isProtected,
+            isConfig: isConfig,
+            operationName: "CLONE"
         )
     }
 
@@ -325,12 +337,18 @@ extension ESManager {
 
     func evaluateAuthLink(context: FileAuthEventContext, valve: ESSafetyValve) {
         let secondary = context.secondaryPath ?? ""
-        let isProtected = isInsideProtectedFolder(context.primaryPath)
+        let isConfig = isProtectedConfigPath(context.primaryPath) || isProtectedConfigPath(secondary)
+        let isProtected = isConfig
+            || isInsideProtectedFolder(context.primaryPath)
             || isInsideProtectedFolder(secondary)
             || isAppBundlePath(context.primaryPath)
             || isAppBundlePath(secondary)
         handleProtectedMutationAuth(
-            context: context, valve: valve, isTargetProtected: isProtected, operationName: "LINK"
+            context: context,
+            valve: valve,
+            isTargetProtected: isProtected,
+            isConfig: isConfig,
+            operationName: "LINK"
         )
     }
 }

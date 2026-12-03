@@ -111,28 +111,30 @@ extension ESManager {
 
     // MARK: - Fail-Closed Recovery on Main App Disconnect
 
-    func handleMainAppDisconnect() {
+    func handleMainAppDisconnect(forUID disconnectingUID: uid_t? = nil) {
+        let targetUID = disconnectingUID ?? stateLock.withLock { activeUserUID } ?? getuid()
         let hasPending = pendingPIDLock.withLock { () -> Bool in
-            guard !self.pendingVerificationProcesses.isEmpty else { return false }
-            // Gia hạn lại timer để Watchdog không kill khi AppLocker đang khởi động lại
+            var matched = false
             let now = ContinuousClock.now
             for pid in self.pendingVerificationProcesses.keys {
-                self.pendingVerificationProcesses[pid]?.registeredAt = now
+                if disconnectingUID == nil || self.pendingVerificationProcesses[pid]?.notification.uid == targetUID {
+                    self.pendingVerificationProcesses[pid]?.registeredAt = now
+                    matched = true
+                }
             }
-            return true
+            return matched
         }
 
         if hasPending {
-            let userUID = stateLock.withLock { activeUserUID } ?? getuid()
             Logfile.endpointSecurity.warning(
                 """
                 [ESManager] AppLocker disconnected with pending processes! \
-                Preserving Fail-Closed queue & kickstarting agent for UID: \(userUID, privacy: .public)...
+                Preserving Fail-Closed queue & kickstarting agent for UID: \(targetUID, privacy: .public)...
                 """
             )
-            stateLock.withLock { self.lastKickstartedUID = userUID }
+            stateLock.withLock { self.lastKickstartedUID = targetUID }
             if !isTesting {
-                AppLauncherUtils.forceEnableAndRestartAgent(for: userUID)
+                AppLauncherUtils.forceEnableAndRestartAgent(for: targetUID)
             }
         }
     }

@@ -82,12 +82,6 @@ extension ESManager {
         return isPathInLockedBundle(path: path, userBundlePaths: userBundlePaths)
     }
 
-    func isPathInLockedBundle(path: String, uid: uid_t) -> Bool {
-        let userBundlePaths = stateLock.withLock { lockedBundlePaths[uid] }
-        guard let userBundlePaths, !userBundlePaths.isEmpty else { return false }
-        return isPathInLockedBundle(path: path, userBundlePaths: userBundlePaths)
-    }
-
     private func isPathInLockedBundle(path: String, userBundlePaths: Set<String>) -> Bool {
         let normalizedExecPath = normalizeFirmlinkPath((path as NSString).standardizingPath)
         let bundleURL = URL(fileURLWithPath: normalizedExecPath).enclosingAppBundleURL
@@ -132,16 +126,21 @@ extension ESManager {
         return isValidAppleTelephonyBinary(path: path)
     }
 
+    private nonisolated(unsafe) static let appleTelephonyRequirement: SecRequirement? = {
+        let reqString = "anchor apple and (identifier \"com.apple.mobilephone\" or identifier \"com.apple.FaceTime\")"
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(reqString as CFString, [], &requirement) == errSecSuccess else {
+            return nil
+        }
+        return requirement
+    }()
+
     private func isValidAppleTelephonyBinary(path: String) -> Bool {
+        guard let req = Self.appleTelephonyRequirement else { return false }
         let url = URL(fileURLWithPath: path)
         var staticCode: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &staticCode) == errSecSuccess,
               let code = staticCode else { return false }
-
-        let reqString = "anchor apple and (identifier \"com.apple.mobilephone\" or identifier \"com.apple.FaceTime\")"
-        var requirement: SecRequirement?
-        guard SecRequirementCreateWithString(reqString as CFString, [], &requirement) == errSecSuccess,
-              let req = requirement else { return false }
 
         return SecStaticCodeCheckValidity(code, [], req) == errSecSuccess
     }
