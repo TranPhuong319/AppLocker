@@ -98,7 +98,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
 #if !DEBUG
     @MainActor
-    private func handoverToLaunchdIfManual() async -> Bool {
+    func handoverToLaunchdIfManual() async -> Bool {
         Logfile.app.info("[Bootstrap] App launched manually. Checking launchctl handover...")
         let decision = await LaunchBootstrapPolicy.resolveHandover(
             isAgentActive: { isAgentActive },
@@ -134,6 +134,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 #endif
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let miniaturizedWindow = NSApp.windows.first(where: { $0.isMiniaturized }) {
+            miniaturizedWindow.deminiaturize(nil)
+            miniaturizedWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            return true
+        }
+        if let welcomeWindow = WelcomeWindowController.shared?.window {
+            welcomeWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            return true
+        }
         if !flag {
             openAppList()
         }
@@ -143,19 +154,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var currentThemeAppearance: NSAppearance?
 
     static func appearance(for theme: String) -> NSAppearance? {
-        switch theme {
-        case "Light":
-            return NSAppearance(named: .aqua)
-        case "Dark":
-            return NSAppearance(named: .darkAqua)
-        default:
-            return nil
-        }
+        WindowManager.appearance(forTheme: theme)
     }
 
     func applyTheme(_ theme: String) {
         let appearance = Self.appearance(for: theme)
         currentThemeAppearance = appearance
+        WindowManager.setThemeAppearance(appearance)
 
         NSApp.appearance = nil
         menuBarController.applyAppearance(appearance)
@@ -189,10 +194,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             withTitle: String(localized: "Hide AppLocker"),
             action: #selector(NSApplication.hide(_:)),
             keyEquivalent: "h")
-        appMenu.addItem(
+        let hideOthersItem = appMenu.addItem(
             withTitle: String(localized: "Hide Others"),
             action: #selector(NSApplication.hideOtherApplications(_:)),
             keyEquivalent: "h")
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(
             withTitle: String(localized: "Show All"),
             action: #selector(NSApplication.unhideAllApplications(_:)),

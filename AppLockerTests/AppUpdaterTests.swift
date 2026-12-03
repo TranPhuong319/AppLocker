@@ -200,4 +200,29 @@ struct AppUpdaterTests {
         #expect(resolver.hasNoActiveBetaRelease == true)
         #expect(resolver.lastBetaFetchFailed == false)
     }
+
+    @Test("BetaFeedResolver coalesces concurrent fetchLatestBeta calls")
+    @MainActor
+    func betaFeedCoalescesConcurrentFetches() async {
+        let callCount = OSAllocatedUnfairLock(initialState: 0)
+        let resolver = BetaFeedResolver(
+            ttl: 15 * 60,
+            now: { Date(timeIntervalSince1970: 4_000) },
+            loadData: { request in
+                callCount.withLock { $0 += 1 }
+                try? await Task.sleep(for: .milliseconds(30))
+                return (
+                    self.makeBetaPayload(appcastURL: "https://example.com/coalesced.xml"),
+                    try self.makeResponse(for: request, statusCode: 200)
+                )
+            }
+        )
+
+        async let first = resolver.fetchLatestBeta()
+        async let second = resolver.fetchLatestBeta()
+        let results = await (first, second)
+
+        #expect(results.0 == true && results.1 == true)
+        #expect(callCount.withLock { $0 } == 1)
+    }
 }
