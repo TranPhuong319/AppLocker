@@ -16,6 +16,7 @@ struct SecuritySettingsTab: View {
     @State private var allowIncomingCalls: Bool = false
     @State private var autoLockTimeoutMinutes: Int = 0
     @State private var isAuthenticating: Bool = false
+    @State private var isConfirmingDisable: Bool = false
     @AppStorage("batchAuthCountdownSeconds") private var authCountdownSeconds: Double = 30
 
     init(isUnlocked: Binding<Bool> = .constant(false), isMock: Bool = false) {
@@ -85,7 +86,7 @@ struct SecuritySettingsTab: View {
         Form {
             Section(header: Text("Application Lock Protection")) {
                 Toggle(isOn: Binding(
-                    get: { isProtectionEnabled && (isMock || installer.isInstalled) },
+                    get: { isProtectionEnabled && !isConfirmingDisable && (isMock || installer.isInstalled) },
                     set: { newValue in
                         handleLockToggle(newValue: newValue)
                     }
@@ -101,6 +102,7 @@ struct SecuritySettingsTab: View {
                     }
                 }
                 .disabled(!isMock && !installer.isInstalled)
+                .allowsHitTesting(!isConfirmingDisable)
 
                 if !isMock && !installer.isInstalled {
                     HStack {
@@ -178,6 +180,9 @@ struct SecuritySettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .onDisappear {
+            isConfirmingDisable = false
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if !isMock {
@@ -200,15 +205,19 @@ struct SecuritySettingsTab: View {
             Text("Applications in your lock list can temporarily open without authentication.")
         }
     }
+}
 
-    private func syncProtectionStatus() {
+// MARK: - Actions & State Sync
+
+private extension SecuritySettingsTab {
+    func syncProtectionStatus() {
         guard !isMock else { return }
         isProtectionEnabled = !LockES.shared.isProtectionDisabled
         allowIncomingCalls = LockES.shared.allowIncomingCalls
         autoLockTimeoutMinutes = LockES.shared.autoLockTimeoutMinutes
     }
 
-    private func unlockSecurityTab() {
+    func unlockSecurityTab() {
         guard !isAuthenticating else { return }
         isAuthenticating = true
         Task {
@@ -230,35 +239,42 @@ struct SecuritySettingsTab: View {
         }
     }
 
-    private func lockSecurityTab() {
+    func lockSecurityTab() {
         withAnimation(.snappy(duration: 0.3)) {
             isUnlocked = false
         }
     }
 
-    private func handleLockToggle(newValue: Bool) {
+    func handleLockToggle(newValue: Bool) {
+        guard !isConfirmingDisable else { return }
+
         if !isMock && !newValue {
-            let confirmation = AlertShow.show(
-                title: String(localized: "Turn Off Application Lock?"),
-                message: String(localized: """
-                    Disabling protection will allow all locked applications to be opened without authentication.
+            isConfirmingDisable = true
+            Task { @MainActor in
+                let confirmation = AlertShow.show(
+                    title: String(localized: "Turn Off Application Lock?"),
+                    message: String(localized: """
+                        Disabling protection will allow all locked applications to be opened without authentication.
 
-                    Are you sure you want to turn off protection?
-                    """),
-                style: .critical,
-                buttons: [String(localized: "Turn Off"), String(localized: "Cancel")],
-                cancelIndex: 1,
-                defaultIndex: 1
-            )
+                        Are you sure you want to turn off protection?
+                        """),
+                    style: .critical,
+                    buttons: [String(localized: "Turn Off"), String(localized: "Cancel")],
+                    cancelIndex: 1,
+                    destructiveIndex: 0
+                )
 
-            guard case .button(index: 0, _) = confirmation else {
-                Logfile.app.info("[SecuritySettings] User cancelled turning off application lock")
-                isProtectionEnabled = false
-                Task { @MainActor in
-                    self.isProtectionEnabled = true
+                isConfirmingDisable = false
+
+                guard case .button(index: 0, _) = confirmation else {
+                    Logfile.app.info("[SecuritySettings] User cancelled turning off application lock")
+                    return
                 }
-                return
+
+                isProtectionEnabled = false
+                LockES.shared.setProtectionDisabled(true)
             }
+            return
         }
 
         isProtectionEnabled = newValue
@@ -266,13 +282,13 @@ struct SecuritySettingsTab: View {
         LockES.shared.setProtectionDisabled(!newValue)
     }
 
-    private func handleAutoLockTimeoutChange(newValue: Int) {
+    func handleAutoLockTimeoutChange(newValue: Int) {
         autoLockTimeoutMinutes = newValue
         guard !isMock else { return }
         LockES.shared.setAutoLockTimeoutMinutes(newValue)
     }
 
-    private func handleIncomingCallsToggle(newValue: Bool) {
+    func handleIncomingCallsToggle(newValue: Bool) {
         allowIncomingCalls = newValue
         guard !isMock else { return }
         LockES.shared.setAllowIncomingCalls(newValue)
