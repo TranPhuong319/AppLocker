@@ -63,8 +63,10 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
             forExtensionWithIdentifier: Self.extensionIdentifier,
             queue: .main
         )
+        let requestID = ObjectIdentifier(req)
+        propertiesRequestIDs.insert(requestID)
         if !reconnectIfEnabled {
-            skipReconnectRequestIDs.insert(ObjectIdentifier(req))
+            skipReconnectRequestIDs.insert(requestID)
         }
         req.delegate = self
         OSSystemExtensionManager.shared.submitRequest(req)
@@ -87,7 +89,9 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
         case uninstall(completion: ((Result<ExtensionUninstallOutcome, Error>) -> Void)?)
     }
 
-    private var currentAction: Action?
+    private var pendingActions: [ObjectIdentifier: Action] = [:]
+    private var fallbackTestAction: Action?
+    private var propertiesRequestIDs: Set<ObjectIdentifier> = []
     private var skipReconnectRequestIDs: Set<ObjectIdentifier> = []
 
     var identifier: String { Self.extensionIdentifier }
@@ -97,23 +101,31 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
     }
 
     func install(completion: ((Result<Void, Error>) -> Void)? = nil) {
-        currentAction = .install(completion: completion)
-        guard !isTesting else { return }
+        let action: Action = .install(completion: completion)
+        guard !isTesting else {
+            fallbackTestAction = action
+            return
+        }
         let req = OSSystemExtensionRequest.activationRequest(
             forExtensionWithIdentifier: identifier,
             queue: .main
         )
+        pendingActions[ObjectIdentifier(req)] = action
         req.delegate = self
         OSSystemExtensionManager.shared.submitRequest(req)
     }
 
     func uninstall(completion: ((Result<ExtensionUninstallOutcome, Error>) -> Void)? = nil) {
-        currentAction = .uninstall(completion: completion)
-        guard !isTesting else { return }
+        let action: Action = .uninstall(completion: completion)
+        guard !isTesting else {
+            fallbackTestAction = action
+            return
+        }
         let req = OSSystemExtensionRequest.deactivationRequest(
             forExtensionWithIdentifier: identifier,
             queue: .main
         )
+        pendingActions[ObjectIdentifier(req)] = action
         req.delegate = self
         OSSystemExtensionManager.shared.submitRequest(req)
     }
@@ -124,25 +136,23 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
                              didFinishWithResult result: OSSystemExtensionRequest.Result) {
         let requestID = ObjectIdentifier(request)
         Task { @MainActor in
+            self.propertiesRequestIDs.remove(requestID)
             self.skipReconnectRequestIDs.remove(requestID)
-            self.handleFinish(result: result)
+            self.handleFinish(result: result, requestID: requestID)
         }
     }
 
-    nonisolated func request(_ request: OSSystemExtensionRequest,
-                             didFinishEarlyWithResult result: OSSystemExtensionRequest.Result) {
-        let requestID = ObjectIdentifier(request)
-        Logfile.app.debug("[Installer] Finished early: \(result.rawValue, privacy: .public)")
-        Task { @MainActor in
-            self.skipReconnectRequestIDs.remove(requestID)
-            self.handleFinish(result: result)
+    func handleFinish(result: OSSystemExtensionRequest.Result, requestID: ObjectIdentifier? = nil) {
+        let action: Action?
+        if let requestID {
+            action = pendingActions.removeValue(forKey: requestID)
+        } else {
+            action = fallbackTestAction
+            fallbackTestAction = nil
         }
-    }
-
-    func handleFinish(result: OSSystemExtensionRequest.Result) {
         guard result == .completed || result == .willCompleteAfterReboot else { return }
 
-        switch currentAction {
+        switch action {
         case .install(let completion):
             if result == .completed {
                 // Activation completion does not guarantee the extension is enabled in System Settings.
@@ -162,18 +172,22 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
         case .none:
             break
         }
-
-        currentAction = nil
     }
 
     nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         let requestID = ObjectIdentifier(request)
-        ESXPCClient.shared.disconnect()
         Task { @MainActor in
             self.skipReconnectRequestIDs.remove(requestID)
+            if self.propertiesRequestIDs.remove(requestID) != nil {
+                self.onDisconnect()
+                self.isInstalled = false
+                Logfile.app.error("[Installer] Properties check failed: \(error.localizedDescription)")
+                return
+            }
+
+            self.onDisconnect()
             self.isInstalled = false
-            let action = self.currentAction
-            self.currentAction = nil
+            let action = self.pendingActions.removeValue(forKey: requestID)
 
             switch action {
             case .install(let completion):
@@ -190,12 +204,12 @@ final class ExtensionInstaller: NSObject, OSSystemExtensionRequestDelegate {
 
     nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
         let requestID = ObjectIdentifier(request)
-        ESXPCClient.shared.disconnect()
         Task { @MainActor in
+            self.propertiesRequestIDs.remove(requestID)
             self.skipReconnectRequestIDs.remove(requestID)
+            self.onDisconnect()
             self.isInstalled = false
-            if case .uninstall(let completion) = self.currentAction {
-                self.currentAction = nil
+            if case .uninstall(let completion) = self.pendingActions.removeValue(forKey: requestID) {
                 completion?(.failure(OSSystemExtensionError(.authorizationRequired)))
             }
             Logfile.app.warning("[Installer] Extension requires user approval in System Settings")
@@ -244,7 +258,7 @@ extension ExtensionInstaller: OSSystemExtensionsWorkspaceObserver {
         guard systemExtensionInfo.bundleIdentifier == ExtensionInstaller.extensionIdentifier else { return }
         Task { @MainActor in
             self.isInstalled = true
-            ESXPCClient.shared.connect()
+            self.onConnect()
             Logfile.app.notice(
                 "[Installer] System extension enabled: \(systemExtensionInfo.bundleIdentifier, privacy: .public)"
             )
@@ -253,8 +267,8 @@ extension ExtensionInstaller: OSSystemExtensionsWorkspaceObserver {
 
     nonisolated func systemExtensionWillBecomeDisabled(_ systemExtensionInfo: OSSystemExtensionInfo) {
         guard systemExtensionInfo.bundleIdentifier == ExtensionInstaller.extensionIdentifier else { return }
-        ESXPCClient.shared.disconnect()
         Task { @MainActor in
+            self.onDisconnect()
             self.isInstalled = false
             Logfile.app.warning(
                 "[Installer] System extension disabled: \(systemExtensionInfo.bundleIdentifier, privacy: .public)"
@@ -264,8 +278,8 @@ extension ExtensionInstaller: OSSystemExtensionsWorkspaceObserver {
 
     nonisolated func systemExtensionWillBecomeInactive(_ systemExtensionInfo: OSSystemExtensionInfo) {
         guard systemExtensionInfo.bundleIdentifier == ExtensionInstaller.extensionIdentifier else { return }
-        ESXPCClient.shared.disconnect()
         Task { @MainActor in
+            self.onDisconnect()
             self.isInstalled = false
             Logfile.app.warning(
                 "[Installer] System extension inactive: \(systemExtensionInfo.bundleIdentifier, privacy: .public)"

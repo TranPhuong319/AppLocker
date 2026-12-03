@@ -45,6 +45,10 @@ extension AuthCoordinator {
     @MainActor
     func handleAuthenticate() {
         guard !isAuthenticating, !pendingApps.isEmpty else { return }
+        stopCountdownTimer()
+        batchReAuthTask?.cancel()
+        batchReAuthTask = nil
+
         let selectedApps = pendingApps.filter(\.isSelected)
         guard !selectedApps.isEmpty else {
             let rejectedPIDs = pendingApps.flatMap(\.pids)
@@ -54,8 +58,9 @@ extension AuthCoordinator {
             return
         }
 
+        let sessionID = UUID()
+        activeBatchSessionID = sessionID
         phase = .batch(restartingWithNewApps: false)
-        stopCountdownTimer()
         dependencies.hideBatchWindow()
 
         let approvedPIDs = selectedApps.flatMap(\.pids)
@@ -64,7 +69,7 @@ extension AuthCoordinator {
         pendingApps.removeAll()
 
         dependencies.refreshWatchdog(approvedPIDs + rejectedPIDs)
-        startBatchAuthWatchdog(approvedPIDs: approvedPIDs, rejectedPIDs: rejectedPIDs)
+        startBatchAuthWatchdog(approvedPIDs: approvedPIDs, rejectedPIDs: rejectedPIDs, sessionID: sessionID)
 
         let reason = String(format: String(localized: "open %d application(s)"), selectedApps.count)
         Task { @MainActor [weak self] in
@@ -88,13 +93,14 @@ extension AuthCoordinator {
                 success: success,
                 approvedPIDs: approvedPIDs,
                 rejectedPIDs: rejectedPIDs,
+                sessionID: sessionID,
                 failureReason: failureReason
             )
         }
     }
 
     @MainActor
-    private func startBatchAuthWatchdog(approvedPIDs: [pid_t], rejectedPIDs: [pid_t]) {
+    private func startBatchAuthWatchdog(approvedPIDs: [pid_t], rejectedPIDs: [pid_t], sessionID: UUID) {
         singleAppWatchdogTask?.cancel()
         let configuredSeconds = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
         let timeoutSeconds: Double = configuredSeconds > 0 ? Double(configuredSeconds) : 30.0
@@ -102,19 +108,20 @@ extension AuthCoordinator {
         singleAppWatchdogTask = Task { @MainActor [weak self] in
             guard let self else { return }
             try? await self.dependencies.sleep(.seconds(timeoutSeconds))
-            guard !Task.isCancelled, self.isAuthenticatingBatch else { return }
+            guard !Task.isCancelled, self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
             Logfile.appXPC.warning(
                 "[Auth] Batch auth watchdog timeout (\(timeoutSeconds)s) reached. Cancelling LAContext."
             )
             self.dependencies.cancelAuth()
 
             try? await self.dependencies.sleep(.seconds(2))
-            guard !Task.isCancelled, self.isAuthenticatingBatch else { return }
+            guard !Task.isCancelled, self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
             Logfile.appXPC.error("[Auth] Batch LAContext did not resume in time. Force rejecting batch PIDs.")
             self.handleBatchAuthResult(
                 success: false,
                 approvedPIDs: approvedPIDs,
                 rejectedPIDs: rejectedPIDs,
+                sessionID: sessionID,
                 failureReason: AuthDecisionReason.timeout.rawValue
             )
         }
@@ -125,11 +132,13 @@ extension AuthCoordinator {
         success: Bool,
         approvedPIDs: [pid_t],
         rejectedPIDs: [pid_t],
+        sessionID: UUID,
         failureReason: String = AuthDecisionReason.userCancel.rawValue
     ) {
-        guard self.isAuthenticatingBatch else { return }
+        guard self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
         singleAppWatchdogTask?.cancel()
         singleAppWatchdogTask = nil
+        activeBatchSessionID = nil
 
         if !success && isRestartingBatchWithNewApps {
             handleBatchAutoReAuthenticateWithNewApps()
@@ -205,13 +214,13 @@ extension AuthCoordinator {
 
     @MainActor
     private func handleBatchAutoReAuthenticateWithNewApps() {
-        phase = .idle
         Logfile.appXPC.notice(
             "[Auth] New app arrived during batch auth. Merging into batch and auto re-authenticating..."
         )
         var merged = self.activeBatchApps
         for incoming in self.pendingApps {
             if let idx = merged.firstIndex(where: { $0.path == incoming.path }) {
+                merged[idx].isSelected = true
                 for pid in incoming.pids where !merged[idx].pids.contains(pid) {
                     merged[idx].pids.append(pid)
                 }
@@ -223,10 +232,17 @@ extension AuthCoordinator {
         self.activeBatchApps.removeAll()
 
         // Delay 250ms for previous LocalAuthentication sheet to fully dismiss, then re-prompt
-        Task { @MainActor [weak self] in
+        batchReAuthTask?.cancel()
+        batchReAuthTask = Task { @MainActor [weak self] in
             guard let self else { return }
             try? await self.dependencies.sleep(.milliseconds(250))
-            guard !self.isAuthenticating, !self.pendingApps.isEmpty else { return }
+            guard !Task.isCancelled, !self.pendingApps.isEmpty else {
+                self.phase = .idle
+                self.batchReAuthTask = nil
+                return
+            }
+            self.batchReAuthTask = nil
+            self.phase = .idle
             self.handleAuthenticate()
         }
     }
@@ -236,6 +252,9 @@ extension AuthCoordinator {
         stopCountdownTimer()
         singleAppWatchdogTask?.cancel()
         singleAppWatchdogTask = nil
+        batchReAuthTask?.cancel()
+        batchReAuthTask = nil
+        activeBatchSessionID = nil
         phase = .idle
         dependencies.hideBatchWindow()
         let allPIDs = (pendingApps + activeBatchApps).flatMap(\.pids)

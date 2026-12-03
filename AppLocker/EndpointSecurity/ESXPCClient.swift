@@ -47,6 +47,7 @@ final class ESXPCClient: @unchecked Sendable {
     private var retryCount = 0
     private var isConnecting = false  // Prevent parallel connection attempts
     private var pendingReconnectWorkItem: DispatchWorkItem?
+    var desiredIncomingCallRinging: Bool?
     private let shouldReconnectLock = OSAllocatedUnfairLock(initialState: true)
     var shouldReconnect: Bool {
         get { shouldReconnectLock.withLock { $0 } }
@@ -160,6 +161,9 @@ final class ESXPCClient: @unchecked Sendable {
                 if let langs = UserDefaults.standard.array(forKey: "AppleLanguages") as? [String],
                    let primary = langs.first {
                     self.updateLanguage(primary)
+                }
+                if let ringing = self.desiredIncomingCallRinging {
+                    self.updateIncomingCallRingingState(ringing)
                 }
             } else {
                 pendingConn.invalidationHandler = nil

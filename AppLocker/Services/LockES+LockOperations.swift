@@ -141,7 +141,39 @@ extension LockES {
     /// Migrate an app configuration from an old path to a new path.
     func migrateApp(from oldPath: String, to newPath: String) {
         let previousLockedApps = lockedApps
-        guard let config = lockedApps.removeValue(forKey: oldPath) else { return }
+        guard applyMigrationEntry(from: oldPath, to: newPath) else { return }
+        guard save() else {
+            lockedApps = previousLockedApps
+            return
+        }
+        verifyAndHealLockedCDHashes()
+    }
+
+    /// Check and migrate any apps whose bundle identifier matches but path has changed.
+    @discardableResult
+    func migrateRenamedApps(allApps: [InstalledApp]) -> Bool {
+        let previousLockedApps = lockedApps
+        var migratedAny = false
+        for (path, config) in previousLockedApps {
+            guard !FileManager.default.fileExists(atPath: path),
+                  let newApp = allApps.first(where: {
+                      !config.bundleID.isEmpty && $0.bundleID == config.bundleID && $0.path != path
+                  }) else { continue }
+            if applyMigrationEntry(from: path, to: newApp.path) {
+                migratedAny = true
+            }
+        }
+        guard migratedAny else { return false }
+        guard save() else {
+            lockedApps = previousLockedApps
+            return false
+        }
+        verifyAndHealLockedCDHashes()
+        return true
+    }
+
+    private func applyMigrationEntry(from oldPath: String, to newPath: String) -> Bool {
+        guard let config = lockedApps.removeValue(forKey: oldPath) else { return false }
         let fallbackName = URL(fileURLWithPath: newPath).deletingPathExtension().lastPathComponent
         let execName = Bundle(url: URL(fileURLWithPath: newPath))?.executableURL?.lastPathComponent
             ?? fallbackName
@@ -154,25 +186,6 @@ extension LockES {
             cdhash: config.cdhash,
             isHidden: config.isHidden
         )
-        guard save() else {
-            lockedApps = previousLockedApps
-            return
-        }
-        verifyAndHealLockedCDHashes()
-    }
-
-    /// Check and migrate any apps whose bundle identifier matches but path has changed.
-    @discardableResult
-    func migrateRenamedApps(allApps: [InstalledApp]) -> Bool {
-        var hasMigrated = false
-        for (path, config) in lockedApps {
-            guard !FileManager.default.fileExists(atPath: path),
-                  let newApp = allApps.first(where: {
-                      !config.bundleID.isEmpty && $0.bundleID == config.bundleID && $0.path != path
-                  }) else { continue }
-            migrateApp(from: path, to: newApp.path)
-            hasMigrated = true
-        }
-        return hasMigrated
+        return true
     }
 }
