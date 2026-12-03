@@ -25,27 +25,12 @@ final class AppIconProvider {
     @ObservationIgnored private let cache = NSCache<NSString, NSImage>()
     @ObservationIgnored private var placeholderCache: [Int: NSImage] = [:]
     @ObservationIgnored private var lastAppearanceSignature: [String: String] = [:]
-    @ObservationIgnored private nonisolated(unsafe) var iconAppearanceObserver: NSObjectProtocol?
-    @ObservationIgnored private nonisolated(unsafe) var interfaceThemeObserver: NSObjectProtocol?
-    @ObservationIgnored private nonisolated(unsafe) var appDidBecomeActiveObserver: NSObjectProtocol?
 
     private init() {
         cache.countLimit = 500
         cache.totalCostLimit = 50 * 1024 * 1024
         lastAppearanceSignature = Self.currentAppearanceSignature()
         registerAppearanceObservers()
-    }
-
-    deinit {
-        if let iconAppearanceObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(iconAppearanceObserver)
-        }
-        if let interfaceThemeObserver {
-            DistributedNotificationCenter.default().removeObserver(interfaceThemeObserver)
-        }
-        if let appDidBecomeActiveObserver {
-            NotificationCenter.default.removeObserver(appDidBecomeActiveObserver)
-        }
     }
 
     func defaultPlaceholder(size: CGFloat = 32) -> NSImage {
@@ -55,15 +40,14 @@ final class AppIconProvider {
             return cached
         }
         let rawIcon = NSWorkspace.shared.icon(for: .applicationBundle)
-        let rasterized = rasterize(image: rawIcon, targetSize: size)
+        let rasterized: NSImage
+        if let cgImage = Self.rasterizeToCGImage(image: rawIcon, targetSize: size) {
+            rasterized = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
+        } else {
+            rasterized = rawIcon
+        }
         placeholderCache[intSize] = rasterized
         return rasterized
-    }
-
-    func preloadIcons(for paths: [String], size: CGFloat = 32) {
-        for path in paths {
-            _ = icon(for: path, size: size)
-        }
     }
 
     func cachedIcon(for path: String, size: CGFloat = 32) -> NSImage? {
@@ -99,7 +83,7 @@ final class AppIconProvider {
         }
 
         let image = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
-        let pixelSize = min(Int(size * 2.0), 64)
+        let pixelSize = max(Int(size * 2.0), 1)
         cache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
         return image
     }
@@ -122,10 +106,10 @@ final class AppIconProvider {
         if let cgImage = Self.rasterizeToCGImage(image: rawIcon, targetSize: size) {
             rasterized = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
         } else {
-            rasterized = rasterize(image: rawIcon, targetSize: size)
+            rasterized = rawIcon
         }
 
-        let pixelSize = min(Int(size * 2.0), 64)
+        let pixelSize = max(Int(size * 2.0), 1)
         let cost = pixelSize * pixelSize * 4
         cache.setObject(rasterized, forKey: key, cost: cost)
         return rasterized
@@ -157,7 +141,7 @@ final class AppIconProvider {
 
     private func registerAppearanceObservers() {
         // Tier 2: AppKit undocumented workspace notification for live macOS 26 icon style updates
-        iconAppearanceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: Self.iconAppearanceDidChangeNotification,
             object: nil,
             queue: .main
@@ -168,7 +152,7 @@ final class AppIconProvider {
         }
 
         // Tier 1: System Light/Dark transitions & foreground activation fallback when Tier 2 is unavailable
-        interfaceThemeObserver = DistributedNotificationCenter.default().addObserver(
+        _ = DistributedNotificationCenter.default().addObserver(
             forName: Self.interfaceThemeDidChangeNotification,
             object: nil,
             queue: .main
@@ -178,7 +162,7 @@ final class AppIconProvider {
             }
         }
 
-        appDidBecomeActiveObserver = NotificationCenter.default.addObserver(
+        _ = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main
@@ -198,14 +182,6 @@ final class AppIconProvider {
             signature[key] = String(describing: value)
         }
         return signature
-    }
-
-    private func rasterize(image: NSImage, targetSize: CGFloat) -> NSImage {
-        let targetSizeObj = NSSize(width: targetSize, height: targetSize)
-        return NSImage(size: targetSizeObj, flipped: false) { destRect in
-            image.draw(in: destRect, from: .zero, operation: .sourceOver, fraction: 1.0)
-            return true
-        }
     }
 
     private nonisolated static func rasterizeToCGImage(image: NSImage, targetSize: CGFloat) -> CGImage? {

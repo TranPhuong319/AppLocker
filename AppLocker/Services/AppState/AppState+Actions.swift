@@ -10,7 +10,7 @@ import Foundation
 
 extension AppState {
     func toggleLockPopup(for apps: Set<String>, locking: Bool) {
-        guard !apps.isEmpty else { return }
+        guard !apps.isEmpty, !showingLockingPopup else { return }
 
         if locking {
             showingAddApp = false

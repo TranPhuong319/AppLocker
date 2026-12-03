@@ -118,11 +118,11 @@ extension InstalledApp {
     }
 
     private nonisolated static func localizedBundleName(bundle: Bundle, fallback: String) -> String {
-        if let displayName = bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String,
+        if let displayName = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
             !displayName.isEmpty {
             return displayName
         }
-        if let bundleName = bundle.localizedInfoDictionary?["CFBundleName"] as? String,
+        if let bundleName = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String,
             !bundleName.isEmpty {
             return bundleName
         }

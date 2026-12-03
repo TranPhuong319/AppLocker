@@ -189,3 +189,40 @@ struct GroupedLogEntry: Identifiable, Sendable {
     let entry: AppLogEntry
     let count: Int
 }
+
+// MARK: - Log Reader Actor
+
+actor LogReader {
+    static let shared = LogReader()
+    private static let maxReturnedEntries = 2_000
+
+    func query(since: Date, strictlyAfter: Bool) throws -> [AppLogEntry] {
+        let store = try OSLogStore(scope: .system)
+        let position = store.position(date: since)
+        let predicate = NSPredicate(format: "subsystem BEGINSWITH %@", "com.TranPhuong319.AppLocker")
+        let rawEntries = try store.getEntries(at: position, matching: predicate)
+        let items: [AppLogEntry] = rawEntries.compactMap { entry -> AppLogEntry? in
+            guard let logEntry = entry as? OSLogEntryLog else { return nil }
+            if strictlyAfter ? (logEntry.date <= since) : (logEntry.date < since) { return nil }
+            // Break Obj-C __NSCFString bridging so Swift string comparisons stay native UTF-8
+            var message = String(logEntry.composedMessage)
+            message.makeContiguousUTF8()
+            var subsystem = String(logEntry.subsystem)
+            subsystem.makeContiguousUTF8()
+            var category = String(logEntry.category)
+            category.makeContiguousUTF8()
+            return AppLogEntry(
+                date: logEntry.date,
+                subsystem: subsystem,
+                category: category,
+                level: logEntry.level,
+                message: message
+            )
+        }
+        let sorted = items.sorted { $0.date < $1.date }
+        if sorted.count > Self.maxReturnedEntries {
+            return Array(sorted.suffix(Self.maxReturnedEntries))
+        }
+        return sorted
+    }
+}

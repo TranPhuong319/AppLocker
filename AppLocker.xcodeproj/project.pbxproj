@@ -25,7 +25,8 @@
 		E07DF97A2FA5993F00827F2C /* AboutWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF9782FA5993F00827F2C /* AboutWindowController.swift */; };
 		E07DF97D2FA5994C00827F2C /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF97B2FA5994C00827F2C /* AboutView.swift */; };
 		E07DF98D2FA5994C00827F2C /* AboutView+SystemInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07DF98B2FA5994C00827F2C /* AboutView+SystemInfo.swift */; };
-		E09478E92F5F30410090B9D9 /* AppInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD76602F59E3BE00D46B31 /* AppInfo.swift */; };
+		E0A668E630C0825A00838F9F /* WindowManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A668E530C0825A00838F9F /* WindowManagerTests.swift */; };
+		E0A668E730C0825A00838F9F /* WindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDDD102F797A8C0078A290 /* WindowManager.swift */; };
 		E0A9143F309B725900E22661 /* LogSelectionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A9143E309B725900E22661 /* LogSelectionManager.swift */; };
 		E0A91441309B725900E22661 /* LaunchBootstrapPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A91440309B725900E22661 /* LaunchBootstrapPolicy.swift */; };
 		E0A91442309B725900E22661 /* LaunchBootstrapPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A91440309B725900E22661 /* LaunchBootstrapPolicy.swift */; };
@@ -200,7 +201,6 @@
 		E0FD90432F59E37C00D46B31 /* XPCServer+SingleAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDB0122F59E36600D46B01 /* XPCServer+SingleAuth.swift */; };
 		E0FD90502F59E37C00D46B31 /* libbsm.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = E0361ACF2E879EC300A37772 /* libbsm.tbd */; };
 		E0FD90512F59E37C00D46B31 /* libEndpointSecurity.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = E050B4412E86FB34003AEA49 /* libEndpointSecurity.tbd */; };
-		E0FDA0042F59E37C00D46B31 /* License.txt in Resources */ = {isa = PBXBuildFile; fileRef = E0FDA0032F59E37C00D46B31 /* License.txt */; };
 		E0FDB0022F59E36600D46B01 /* ThemeThumbnailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDB0012F59E36600D46B01 /* ThemeThumbnailView.swift */; };
 		E0FDB0062F59E36600D46B01 /* AboutArchitectureBadgesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDB0052F59E36600D46B01 /* AboutArchitectureBadgesView.swift */; };
 		E0FDB0082F59E36600D46B01 /* ESXPCClient+Requests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FDB0072F59E36600D46B01 /* ESXPCClient+Requests.swift */; };
@@ -273,6 +273,7 @@
 		E07DF9782FA5993F00827F2C /* AboutWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutWindowController.swift; sourceTree = "<group>"; };
 		E07DF97B2FA5994C00827F2C /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		E07DF98B2FA5994C00827F2C /* AboutView+SystemInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AboutView+SystemInfo.swift"; sourceTree = "<group>"; };
+		E0A668E530C0825A00838F9F /* WindowManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManagerTests.swift; sourceTree = "<group>"; };
 		E0A9143E309B725900E22661 /* LogSelectionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogSelectionManager.swift; sourceTree = "<group>"; };
 		E0A91440309B725900E22661 /* LaunchBootstrapPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchBootstrapPolicy.swift; sourceTree = "<group>"; };
 		E0A91443309B725900E22661 /* LaunchHandoverAndSingleInstanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchHandoverAndSingleInstanceTests.swift; sourceTree = "<group>"; };
@@ -959,6 +960,7 @@
 				E0FEC3AC30BDD8A000EEBAB5 /* LaunchBootstrapTerminationTests.swift */,
 				E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */,
 				E06E451630BFBD3B00B059A4 /* SecurityAuditPoCTests.swift */,
+				E0A668E530C0825A00838F9F /* WindowManagerTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1090,7 +1092,6 @@
 			files = (
 				E0FD76A02F59E47B00D46B31 /* InfoPlist.strings in Resources */,
 				E0FD76482F59E37C00D46B31 /* Localizable.xcstrings in Resources */,
-				E0FDA0042F59E37C00D46B31 /* License.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1192,7 +1193,6 @@
 				E0FD767A2F59E3BE00D46B31 /* Log.swift in Sources */,
 				E0FD764E2F59E37C00D46B31 /* ESMachListener.swift in Sources */,
 				E0FD764F2F59E37C00D46B31 /* TTYNotifier.swift in Sources */,
-				E09478E92F5F30410090B9D9 /* AppInfo.swift in Sources */,
 				E0FDB00A2F59E37C00D46B01 /* ESClientObject.swift in Sources */,
 				E0FDB00C2F59E37C00D46B01 /* ESAuthorizer.swift in Sources */,
 				E0FDB00E2F59E37C00D46B01 /* ESTamper.swift in Sources */,
@@ -1324,6 +1324,8 @@
 				E0FD90082F59E37C00D46B31 /* ConfigStoreAndPolicyTests.swift in Sources */,
 				E0FD90092F59E37C00D46B31 /* XPCAuthenticationAndBatchTests.swift in Sources */,
 				A96ACBCD8BF1D084C84A6D35 /* ActivityAndLogStoreTests.swift in Sources */,
+				E0A668E630C0825A00838F9F /* WindowManagerTests.swift in Sources */,
+				E0A668E730C0825A00838F9F /* WindowManager.swift in Sources */,
 				25AC289611AFE543A169EE82 /* AppScannerServiceTests.swift in Sources */,
 				E0A91442309B725900E22661 /* LaunchBootstrapPolicy.swift in Sources */,
 				E0A91444309B725900E22661 /* LaunchHandoverAndSingleInstanceTests.swift in Sources */,
@@ -1487,6 +1489,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/ESExtension/Bridging-Header.h";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -1540,6 +1543,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/ESExtension/Bridging-Header.h";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
 			};
@@ -1716,7 +1720,6 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSPrincipalClass = AppLocker.CustomApplication;
 				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "This application needs permission to install System Extension to monitor and block startup applications in the list of locked applications";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = "$(MARKETING_VERSION)";
@@ -1775,7 +1778,6 @@
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSPrincipalClass = AppLocker.CustomApplication;
 				INFOPLIST_KEY_NSSystemExtensionUsageDescription = "This application needs permission to install System Extension to monitor and block startup applications in the list of locked applications";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = "$(MARKETING_VERSION)";
@@ -1823,6 +1825,7 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/ESExtension/Bridging-Header.h";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "";
 			};
@@ -1848,6 +1851,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "$(SRCROOT)/ESExtension/Bridging-Header.h";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
 				SWIFT_VERSION = 6.0;
 				TEST_HOST = "";
 			};

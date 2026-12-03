@@ -31,12 +31,15 @@ final class ActivityStore {
 
     var selectedTimeRange: LogTimeRange = .currentSession {
         didSet {
-            guard oldValue != selectedTimeRange else { return }
+            guard !isApplyingConfiguration, oldValue != selectedTimeRange else { return }
             reload()
         }
     }
 
     private var clearedBeforeDate: Date?
+    private var lastScannedLogDate: Date?
+    private var isApplyingConfiguration = false
+    private var filterGeneration: UInt64 = 0
     private let polling: LogPollingCoordinator
     private let logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])?
 
@@ -50,8 +53,13 @@ final class ActivityStore {
         self.logQuery = logQuery
     }
 
-    func startPolling(initiallyPaused: Bool = false) {
+    func startPolling(initiallyPaused: Bool = false, timeRange: LogTimeRange? = nil) {
+        isApplyingConfiguration = true
+        if let timeRange { selectedTimeRange = timeRange }
+        isApplyingConfiguration = false
+
         clearedBeforeDate = nil
+        lastScannedLogDate = nil
         polling.startPolling(
             initiallyPaused: initiallyPaused,
             onInitialLoad: { [weak self] in
@@ -73,13 +81,16 @@ final class ActivityStore {
 
     func reload() {
         clearedBeforeDate = nil
+        lastScannedLogDate = nil
         polling.reload { [weak self] in
             await self?.fetchActivities()
         }
     }
 
     func clearLogs() {
-        clearedBeforeDate = Date()
+        let now = Date()
+        clearedBeforeDate = now
+        lastScannedLogDate = now
         rawItems.removeAll()
         items.removeAll()
     }
@@ -98,6 +109,9 @@ final class ActivityStore {
         } else {
             try await LogReader.shared.query(since: since, strictlyAfter: strictlyAfter)
         }
+        if let latest = logEntries.last?.date {
+            lastScannedLogDate = max(lastScannedLogDate ?? .distantPast, latest)
+        }
         return await Task.detached(priority: .userInitiated) {
             logEntries.compactMap { Self.parseSecurityEvent(from: $0) }
         }.value
@@ -111,6 +125,9 @@ final class ActivityStore {
         do {
             let parsed = try await queryActivities(since: since, strictlyAfter: false)
             guard !Task.isCancelled else { return }
+            if lastScannedLogDate == nil {
+                lastScannedLogDate = Date()
+            }
 
             let filtered = if let cleared = clearedBeforeDate {
                 parsed.filter { $0.date > cleared }
@@ -133,7 +150,7 @@ final class ActivityStore {
 
     func fetchLatest() async {
         guard !isLoading else { return }
-        let since = rawItems.last?.date ?? clearedBeforeDate ?? selectedTimeRange.since
+        let since = lastScannedLogDate ?? rawItems.last?.date ?? clearedBeforeDate ?? selectedTimeRange.since
 
         do {
             let newActivities = try await queryActivities(since: since, strictlyAfter: true)
@@ -151,11 +168,13 @@ final class ActivityStore {
 
     private func applyFilters() async {
         guard !Task.isCancelled else { return }
+        filterGeneration &+= 1
+        let generation = filterGeneration
         let snapshot = rawItems
         let search = searchText
         let timeCutoff = selectedTimeRange.since
 
-        let results = await Task.detached(priority: .userInitiated) { () -> [SecurityActivityItem] in
+        let worker = Task.detached(priority: .userInitiated) { () -> [SecurityActivityItem] in
             let filtered = snapshot.filter { item in
                 if Task.isCancelled { return false }
                 guard item.date >= timeCutoff else { return false }
@@ -166,9 +185,14 @@ final class ActivityStore {
             }
             let sorted = filtered.sorted { $0.date > $1.date }
             return Self.groupActivities(sorted)
-        }.value
+        }
+        let results = await withTaskCancellationHandler {
+            await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
 
-        guard !Task.isCancelled else { return }
+        guard generation == filterGeneration, !Task.isCancelled else { return }
         self.items = results
     }
 }

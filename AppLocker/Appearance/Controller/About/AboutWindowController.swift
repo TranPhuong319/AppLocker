@@ -17,15 +17,9 @@ final class AboutWindowController: NSWindowController {
         hostingController.sceneBridgingOptions = []
         hostingController.sizingOptions = [.minSize, .maxSize, .intrinsicContentSize]
 
-        var config = WindowConfiguration()
-        config.styleMask = [.titled, .closable, .fullSizeContentView]
-        config.titleVisibility = .hidden
-        config.titlebarAppearsTransparent = true
-        config.size = WindowLayout.aboutSize
-        config.minSize = WindowLayout.aboutSize
-        config.maxSize = WindowLayout.aboutSize
-        config.isReleasedWhenClosed = false
-        config.center = true
+        let config = WindowConfiguration(
+            sizing: .fixed(WindowLayout.aboutSize)
+        )
 
         let window = WindowManager.createWindow(contentViewController: hostingController, configuration: config)
         super.init(window: window)

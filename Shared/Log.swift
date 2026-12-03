@@ -22,10 +22,6 @@ public enum Logfile {
         subsystem: "com.TranPhuong319.AppLocker",
         category: "XPC"
     )
-    public static let security = Logger(
-        subsystem: "com.TranPhuong319.AppLocker",
-        category: "Security"
-    )
 
     // MARK: - ESExtension Subsystem (com.TranPhuong319.AppLocker.ESExtension)
     public static let endpointSecurity = Logger(

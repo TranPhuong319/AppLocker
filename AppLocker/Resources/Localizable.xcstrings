@@ -51,56 +51,6 @@
         }
       }
     },
-    "Back" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quay lại"
-          }
-        }
-      }
-    },
-    "Clear search" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xoá tìm kiếm"
-          }
-        }
-      }
-    },
-    "Forward" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tiếp theo"
-          }
-        }
-      }
-    },
-    "Remove from lock list" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xoá khỏi danh sách khoá"
-          }
-        }
-      }
-    },
-    "Remove from unlock queue" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xoá khỏi hàng chờ mở khoá"
-          }
-        }
-      }
-    },
     "×%lld" : {
       "localizations" : {
         "vi" : {
@@ -281,6 +231,16 @@
         }
       }
     },
+    "Allows AppLocker to start at login and reopen automatically when a locked app is launched." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cho phép AppLocker tự khởi động khi đăng nhập và tự mở lại khi có ứng dụng bị khóa được khởi chạy."
+          }
+        }
+      }
+    },
     "Anti-Tamper Shield: %@" : {
       "localizations" : {
         "vi" : {
@@ -317,16 +277,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple Silicon"
-          }
-        }
-      }
-    },
-    "Applications waiting to unlock" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ứng dụng đang chờ mở khoá"
           }
         }
       }
@@ -387,6 +337,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Các ứng dụng trong danh sách khóa tạm thời có thể mở mà không cần xác thực."
+          }
+        }
+      }
+    },
+    "Applications waiting to unlock" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ứng dụng đang chờ mở khoá"
           }
         }
       }
@@ -567,6 +527,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tự động tải về bản cập nhật mới trong nền khi có sẵn."
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quay lại"
           }
         }
       }
@@ -768,6 +738,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xoá nhật ký hiện tại"
+          }
+        }
+      }
+    },
+    "Clear search" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá tìm kiếm"
           }
         }
       }
@@ -1002,16 +982,6 @@
         }
       }
     },
-    "Could not reach the Beta update feed. Check your connection or try again later." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Không thể kết nối tới nguồn cấp cập nhật Thử nghiệm. Kiểm tra mạng hoặc thử lại sau."
-          }
-        }
-      }
-    },
     "Could not load activity" : {
       "localizations" : {
         "vi" : {
@@ -1032,7 +1002,19 @@
         }
       }
     },
-    "Could not move the application to /Applications automatically. Please move it manually to continue." : {},
+    "Could not move the application to /Applications automatically. Please move it manually to continue." : {
+
+    },
+    "Could not reach the Beta update feed. Check your connection or try again later." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể kết nối tới nguồn cấp cập nhật Thử nghiệm. Kiểm tra mạng hoặc thử lại sau."
+          }
+        }
+      }
+    },
     "Current Session" : {
       "localizations" : {
         "vi" : {
@@ -1233,6 +1215,26 @@
         }
       }
     },
+    "Enable in Login Items & Extensions." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật lại trong Mục đăng nhập & Phần mở rộng."
+          }
+        }
+      }
+    },
+    "Enabled" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang bật"
+          }
+        }
+      }
+    },
     "Endpoint Security" : {
       "localizations" : {
         "vi" : {
@@ -1309,6 +1311,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nghiêm trọng"
+          }
+        }
+      }
+    },
+    "Forward" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiếp theo"
           }
         }
       }
@@ -1653,6 +1665,16 @@
         }
       }
     },
+    "macOS requires a restart to finish removing the AppLocker System Extension. Please restart your Mac and then run Uninstall again or move AppLocker to the Trash." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS yêu cầu khởi động lại để hoàn tất việc gỡ Tiện ích mở rộng hệ thống AppLocker. Vui lòng khởi động lại máy Mac rồi chạy Gỡ cài đặt lại hoặc chuyển AppLocker vào Thùng rác."
+          }
+        }
+      }
+    },
     "macOS requires enabling AppLocker in System Settings -> Login Items & Extensions." : {
       "localizations" : {
         "vi" : {
@@ -1733,26 +1755,6 @@
         }
       }
     },
-    "Restart Required" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cần khởi động lại"
-          }
-        }
-      }
-    },
-    "macOS requires a restart to finish removing the AppLocker System Extension. Please restart your Mac and then run Uninstall again or move AppLocker to the Trash." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS yêu cầu khởi động lại để hoàn tất việc gỡ Tiện ích mở rộng hệ thống AppLocker. Vui lòng khởi động lại máy Mac rồi chạy Gỡ cài đặt lại hoặc chuyển AppLocker vào Thùng rác."
-          }
-        }
-      }
-    },
     "No Locked Applications" : {
       "localizations" : {
         "vi" : {
@@ -1813,6 +1815,16 @@
         }
       }
     },
+    "Off in Settings" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã tắt trong Cài đặt"
+          }
+        }
+      }
+    },
     "open %@" : {
       "localizations" : {
         "vi" : {
@@ -1839,6 +1851,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mở Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "Open System Settings to allow AppLocker to run in the background" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở Cài đặt Hệ thống để cho phép AppLocker chạy nền"
           }
         }
       }
@@ -2024,6 +2046,26 @@
         }
       }
     },
+    "Remove from lock list" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá khỏi danh sách khoá"
+          }
+        }
+      }
+    },
+    "Remove from unlock queue" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá khỏi hàng chờ mở khoá"
+          }
+        }
+      }
+    },
     "Remove Missing Applications" : {
       "localizations" : {
         "vi" : {
@@ -2074,6 +2116,16 @@
         }
       }
     },
+    "Restart Required" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cần khởi động lại"
+          }
+        }
+      }
+    },
     "Resume Protection" : {
       "localizations" : {
         "vi" : {
@@ -2120,6 +2172,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Xem lại những ứng dụng không tìm thấy (%lld)"
+          }
+        }
+      }
+    },
+    "Run in Background" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạy nền cùng macOS"
           }
         }
       }
@@ -2290,6 +2352,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chính thức"
+          }
+        }
+      }
+    },
+    "Startup & Background Service" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khởi động & Chạy nền"
           }
         }
       }
@@ -2646,22 +2718,22 @@
         }
       }
     },
-    "Update Check Failed" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kiểm tra cập nhật thất bại"
-          }
-        }
-      }
-    },
     "Update Channel" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kênh cập nhật"
+          }
+        }
+      }
+    },
+    "Update Check Failed" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểm tra cập nhật thất bại"
           }
         }
       }
@@ -2742,76 +2814,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bạn đang chuẩn bị gỡ cài đặt AppLocker. Việc làm này sẽ xoá tuỳ chọn khoá ứng dụng cho toàn bộ người dùng trên máy Mac này\n\nBạn có muốn tiếp tục không?"
-          }
-        }
-      }
-    },
-    "Allows AppLocker to start at login and reopen automatically when a locked app is launched." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cho phép AppLocker tự khởi động khi đăng nhập và tự mở lại khi có ứng dụng bị khóa được khởi chạy."
-          }
-        }
-      }
-    },
-    "Enabled" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đang bật"
-          }
-        }
-      }
-    },
-    "Off in Settings" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã tắt trong Cài đặt"
-          }
-        }
-      }
-    },
-    "Open System Settings to allow AppLocker to run in the background" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mở Cài đặt Hệ thống để cho phép AppLocker chạy nền"
-          }
-        }
-      }
-    },
-    "Run in Background" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chạy nền cùng macOS"
-          }
-        }
-      }
-    },
-    "Startup & Background Service" : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Khởi động & Chạy nền"
-          }
-        }
-      }
-    },
-    "Enable in Login Items & Extensions." : {
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bật lại trong Mục đăng nhập & Phần mở rộng."
           }
         }
       }
