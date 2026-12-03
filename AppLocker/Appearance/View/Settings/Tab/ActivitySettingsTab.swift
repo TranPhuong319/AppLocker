@@ -38,8 +38,10 @@ struct ActivitySettingsTab: View {
             }
             .task {
                 guard !isMock else { return }
-                activityStore.selectedTimeRange = storedTimeRange
-                activityStore.startPolling(initiallyPaused: controlActiveState == .inactive)
+                activityStore.startPolling(
+                    initiallyPaused: controlActiveState == .inactive,
+                    timeRange: storedTimeRange
+                )
             }
             .onChange(of: controlActiveState) { _, newValue in
                 guard !isMock else { return }

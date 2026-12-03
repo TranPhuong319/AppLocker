@@ -13,6 +13,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let shared = SettingsWindowController()
 
     private let navigator = SettingsNavigator()
+    private let hostingController: NSHostingController<SettingsView>
 
     private init() {
         let hostingController = NSHostingController(rootView: SettingsView(navigator: navigator))
@@ -20,18 +21,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         hostingController.sizingOptions = []
         let initialSize = navigator.selectedTab.preferredSize
         hostingController.view.setFrameSize(initialSize)
+        self.hostingController = hostingController
 
-        var config = WindowConfiguration()
-        config.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        config.size = initialSize
-        config.minSize = WindowLayout.settingsMinSize
-        config.maxSize = nil
-        config.autosaveName = "SettingsWindow"
-        config.isOpaque = true
-        config.backgroundColor = .windowBackgroundColor
-        config.titlebarAppearsTransparent = false
-        config.titlebarSeparatorStyle = .none
-        config.titleVisibility = .visible
+        let config = WindowConfiguration(
+            sizing: .resizable(initial: initialSize, min: WindowLayout.settingsMinSize),
+            surface: .opaque,
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            titleVisibility: .visible,
+            titlebarAppearsTransparent: false,
+            autosaveName: "SettingsWindow"
+        )
 
         let window = WindowManager.createWindow(contentView: hostingController.view, configuration: config)
 
@@ -50,15 +49,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
-    static func show(tab: SettingsTab? = nil) {
-        if let tab {
-            let oldTab = shared.navigator.selectedTab
-            shared.navigator.selectedTab = tab
-            if tab.preferredSize != oldTab.preferredSize && tab != oldTab,
-               !(shared.window?.isVisible ?? false) {
-                shared.resizeWindow(for: tab)
-            }
-        }
+    static func show() {
         guard let window = shared.window else { return }
         WindowManager.activateRegularPolicy(for: window)
         shared.showWindow(nil)

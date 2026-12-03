@@ -89,4 +89,24 @@ struct TouchBarStateSyncTests {
         #expect(env.state.showingDeleteQueue == true)
         #expect(env.state.showingLockingPopup == false)
     }
+
+    @Test("TouchBar search item reads and writes injected AppState rather than shared")
+    func searchTouchBarItemUsesInjectedAppState() throws {
+        let env = try makeIsolatedAppState()
+        defer { env.cleanup() }
+
+        let touchBarManager = TouchBarManager(appState: env.state)
+        let touchBar = touchBarManager.makeTouchBar(for: .mainWindow)
+        let searchItem = try #require(
+            touchBar.item(forIdentifier: .searchItem) as? SearchTouchBarItem
+        )
+
+        env.state.searchTextLockApps = "Safari"
+        #expect(AppState.shared.searchTextLockApps != "Safari" || env.state === AppState.shared)
+
+        searchItem.showPopover(nil)
+        #expect(env.state.isSearchPresented == true)
+        searchItem.dismissPopover(nil)
+        #expect(env.state.isSearchPresented == false)
+    }
 }
