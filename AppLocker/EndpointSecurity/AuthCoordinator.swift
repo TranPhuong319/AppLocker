@@ -28,14 +28,6 @@ struct PendingAppItem: Identifiable, Hashable, Sendable {
         self.pids = [pid]
         self.isSelected = isSelected
     }
-
-    init(name: String, path: String, cdhash: String, pids: [Int32], isSelected: Bool = true) {
-        self.name = name
-        self.path = path
-        self.cdhash = cdhash
-        self.pids = pids
-        self.isSelected = isSelected
-    }
 }
 
 enum AuthPhase: Equatable {
@@ -64,7 +56,6 @@ struct AuthDependencies {
     var hideBatchWindow: () -> Void = {}
     var sendBlockedNotification: (String) -> Void = { _ in }
     var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-    var onIdle: (() -> Void)?
 }
 
 @Observable
@@ -79,14 +70,10 @@ final class AuthCoordinator {
     var pendingDebounceTask: Task<Void, Never>?
     var countdownTask: Task<Void, Never>?
     var singleAppWatchdogTask: Task<Void, Never>?
+    var activeBatchSessionID: UUID?
+    var batchReAuthTask: Task<Void, Never>?
 
-    var phase: AuthPhase = .idle {
-        didSet {
-            if phase == .idle {
-                dependencies.onIdle?()
-            }
-        }
-    }
+    var phase: AuthPhase = .idle
 
     var currentSingleAppPID: Int32? {
         if case .single(let pid, _) = phase { return pid }
@@ -209,11 +196,18 @@ final class AuthCoordinator {
         stopCountdownTimer()
         pendingDebounceTask?.cancel()
         pendingDebounceTask = nil
+        batchReAuthTask?.cancel()
+        batchReAuthTask = nil
+        activeBatchSessionID = nil
         dependencies.hideBatchWindow()
     }
 
     private func pruneExpiredGracePeriodEntries() {
         let timeoutMinutes = LockES.shared.autoLockTimeoutMinutes
+        if timeoutMinutes == 0 {
+            self.lastAuthTimestampsByPath.removeAll()
+            return
+        }
         guard timeoutMinutes > 0 else { return }
         let cutoff = Date().addingTimeInterval(-Double(timeoutMinutes * 60))
         self.lastAuthTimestampsByPath = self.lastAuthTimestampsByPath.filter { $0.value > cutoff }
@@ -301,7 +295,19 @@ final class AuthCoordinator {
                 pendingDebounceTask?.cancel()
                 pendingDebounceTask = nil
                 singleAppWatchdogTask?.cancel()
-                singleAppWatchdogTask = nil
+                singleAppWatchdogTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    try? await self.dependencies.sleep(.seconds(2))
+                    guard !Task.isCancelled, self.isUpgradingToBatch else { return }
+                    Logfile.appXPC.error(
+                        "[Auth] Batch upgrade LAContext did not resume in time. Forcing transition to batch."
+                    )
+                    self.phase = .idle
+                    self.singleAppWatchdogTask = nil
+                    if !self.pendingApps.isEmpty {
+                        self.processIncomingQueue()
+                    }
+                }
                 dependencies.cancelAuth()
             }
             return

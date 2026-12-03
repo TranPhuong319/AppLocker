@@ -18,13 +18,13 @@ struct ConfigLoadResult {
 
 final class ConfigStore: @unchecked Sendable {
     static let shared = ConfigStore()
-    static let baseDirectoryURL = UserConfig.baseDirectoryURL
 
     let baseDirectoryURL: URL
     let userDefaults: UserDefaults
     let currentUID: uid_t
     let customSelfBundleID: String?
     let customSelfBundlePath: String?
+    private let ioLock = NSRecursiveLock()
 
     var userDirectoryURL: URL {
         configURL.deletingLastPathComponent()
@@ -94,6 +94,8 @@ final class ConfigStore: @unchecked Sendable {
     }
 
     func load() -> ConfigLoadResult {
+        ioLock.lock()
+        defer { ioLock.unlock() }
         migrateLegacyConfigIfNeeded()
 
         guard let config = UserConfig.load(for: currentUID, baseDirectoryURL: baseDirectoryURL) else {
@@ -143,6 +145,8 @@ final class ConfigStore: @unchecked Sendable {
         #if DEBUG
         guard !PreviewEnvironment.isRunningInPreview else { return true }
         #endif
+        ioLock.lock()
+        defer { ioLock.unlock() }
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
 

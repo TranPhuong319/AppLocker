@@ -109,6 +109,10 @@ extension ConfigStore {
             do {
                 let data = try encoder.encode(userConfig)
                 try data.write(to: targetURL, options: .atomic)
+                try FileManager.default.setAttributes(
+                    [.posixPermissions: 0o644],
+                    ofItemAtPath: targetURL.path
+                )
             } catch {
                 allSucceeded = false
                 Logfile.policy.error(
@@ -117,8 +121,17 @@ extension ConfigStore {
             }
         }
         if allSucceeded {
-            try? FileManager.default.removeItem(at: legacyURL)
-            Logfile.policy.info("[ConfigStore] Legacy config migrated successfully.")
+            do {
+                try FileManager.default.removeItem(at: legacyURL)
+                Logfile.policy.info("[ConfigStore] Legacy config migrated successfully.")
+            } catch {
+                Logfile.policy.warning(
+                    """
+                    [ConfigStore] Legacy config migrated, but failed to remove old plist: \
+                    \(error.localizedDescription)
+                    """
+                )
+            }
         }
     }
 }

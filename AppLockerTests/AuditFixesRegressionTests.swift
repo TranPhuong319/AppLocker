@@ -324,4 +324,48 @@ extension AuditFixesRegressionTests {
         #expect(manager.isMainAppAuditToken(validToken) == true)
         #expect(manager.isMainAppAuditToken(recycledToken) == false)
     }
+
+    @Test("Pending verification checks pidversion on lookup and removal to defeat PID reuse")
+    func pendingVerificationChecksPidVersion() {
+        let manager = ESManager(isTesting: true)
+        let pid: pid_t = 42_001
+        let tokenV1 = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: pid, pidversion: 10)
+        let tokenV2 = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: pid, pidversion: 11)
+        let note = ESManager.BlockedNotification(
+            name: "Test", path: "/Applications/Test.app", cdhash: "ab",
+            parentPid: 1, uid: 501, signingID: "com.test.app", targetPid: pid
+        )
+
+        manager.markPendingVerification(pid: pid, token: tokenV1, notification: note)
+        #expect(manager.isPendingVerification(pid: pid, expectedToken: tokenV1) == true)
+        #expect(manager.isPendingVerification(pid: pid, expectedToken: tokenV2) == false)
+        #expect(manager.removePendingVerification(pid: pid, expectedToken: tokenV2) == false)
+        #expect(manager.isPendingVerification(pid: pid, expectedToken: tokenV1) == true)
+        #expect(manager.removePendingVerification(pid: pid, expectedToken: tokenV1) == true)
+    }
+
+    @Test("InstalledApp.resolveMetadata reads Info.plist when InfoPlist.strings is absent")
+    func installedAppResolveMetadataReadsInfoPlistFallback() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppLockerMetaFallback-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let appBundle = tempDir.appendingPathComponent("RawBinaryName.app", isDirectory: true)
+        let contentsDir = appBundle.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>CFBundleDisplayName</key><string>Friendly Display Name</string>
+        <key>CFBundleIdentifier</key><string>com.test.friendly</string>
+        </dict></plist>
+        """
+        try plist.write(to: contentsDir.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
+
+        let resolved = InstalledApp.resolveMetadata(at: appBundle.path, fallback: "RawBinaryName")
+        #expect(resolved.name == "Friendly Display Name")
+        #expect(resolved.bundleID == "com.test.friendly")
+    }
 }

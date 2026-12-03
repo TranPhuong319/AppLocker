@@ -30,7 +30,7 @@ extension ESXPCClient {
                 return
             }
 
-            guard retry <= 10 else {
+            guard retry <= 30 else {
                 Logfile.appXPC.error("[ESXPCClient] allowConfigAccess: Max retries reached, giving up.")
                 completion(false)
                 return
@@ -82,7 +82,7 @@ extension ESXPCClient {
                 return
             }
 
-            guard retry <= 5 else {
+            guard retry <= 40 else {
                 Logfile.appXPC.error("[ESXPCClient] processPendingApps retry limit reached (connection unavailable)")
                 completion(false)
                 return
@@ -127,8 +127,10 @@ extension ESXPCClient {
 
     func updateIncomingCallRingingState(_ isRinging: Bool) {
         xpcQueue.async { [weak self] in
-            guard let self, let conn = self.connection else {
-                Logfile.appXPC.debug("[ESXPCClient] Connection not ready, skipping call state update")
+            guard let self else { return }
+            self.desiredIncomingCallRinging = isRinging
+            guard let conn = self.connection else {
+                Logfile.appXPC.debug("[ESXPCClient] Connection not ready, queued call state update")
                 return
             }
 
