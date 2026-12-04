@@ -27,6 +27,19 @@ struct BetaGitHubAsset: Decodable, Sendable {
     let browserDownloadUrl: String
 }
 
+enum BetaFeedError: LocalizedError {
+    case unavailable
+
+    var errorDescription: String? {
+        String(
+            localized: """
+            Could not fetch the Beta update feed from GitHub. \
+            Please check your internet connection or try again later.
+            """
+        )
+    }
+}
+
 enum UpdatePolicy {
     static let betaReleasesEndpoint = URL(string: "https://api.github.com/repos/TranPhuong319/AppLocker/releases")
 
@@ -36,6 +49,16 @@ enum UpdatePolicy {
 
     static func feedURLString(channel: Channel, betaFeedURL: String?) -> String? {
         channel == .beta ? betaFeedURL : nil
+    }
+
+    static func validateUpdateCheck(
+        channel: Channel,
+        betaFeedURL: String?,
+        hasNoActiveBetaRelease: Bool
+    ) throws {
+        if channel == .beta, betaFeedURL == nil, !hasNoActiveBetaRelease {
+            throw BetaFeedError.unavailable
+        }
     }
 
     static func effectiveNotificationChannel(selectedChannel: Channel, betaFeedURL: String?) -> Channel {

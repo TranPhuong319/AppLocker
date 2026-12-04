@@ -156,7 +156,7 @@ struct PresentationStateTests {
         state.searchTextUnlockableApps = "music"
         #expect(state.filteredUnlockableApps.isEmpty)
 
-        try await Task.sleep(for: .milliseconds(260))
+        for _ in 0..<200 where state.filteredUnlockableApps.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(state.filteredUnlockableApps.map(\.name) == ["Music"])
     }
 

@@ -14,6 +14,7 @@ import Sparkle
 final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
     private struct State: Sendable {
         var betaFeedURL: String?
+        var hasNoActiveBetaRelease: Bool = false
         var channel: Channel = .stable
         var downloadState: UpdateDownloadState = .notDownloaded
     }
@@ -25,6 +26,11 @@ final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
         set { stateLock.withLock { $0.betaFeedURL = newValue } }
     }
 
+    var hasNoActiveBetaRelease: Bool {
+        get { stateLock.withLock { $0.hasNoActiveBetaRelease } }
+        set { stateLock.withLock { $0.hasNoActiveBetaRelease = newValue } }
+    }
+
     var channel: Channel {
         get { stateLock.withLock { $0.channel } }
         set { stateLock.withLock { $0.channel = newValue } }
@@ -33,6 +39,27 @@ final class UpdaterDelegate: NSObject, SPUUpdaterDelegate, @unchecked Sendable {
     var downloadState: UpdateDownloadState {
         get { stateLock.withLock { $0.downloadState } }
         set { stateLock.withLock { $0.downloadState = newValue } }
+    }
+
+    // Gate checks until beta feed resolution completes (prevents launch fallback to Stable).
+    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        do {
+            try stateLock.withLock { state in
+                try UpdatePolicy.validateUpdateCheck(
+                    channel: state.channel,
+                    betaFeedURL: state.betaFeedURL,
+                    hasNoActiveBetaRelease: state.hasNoActiveBetaRelease
+                )
+            }
+        } catch {
+            if updateCheck == .updatesInBackground {
+                Logfile.app.info("[Updater] Deferring background check until beta feed is resolved.")
+                Task { @MainActor in
+                    AppUpdater.shared.handleDeferredBetaBackgroundCheck()
+                }
+            }
+            throw error
+        }
     }
 
     // Feed URL override
@@ -95,6 +122,7 @@ final class AppUpdater: NSObject {
     let delegate: UpdaterDelegate
     let updaterController: SPUStandardUpdaterController
     private let betaFeedResolver = BetaFeedResolver()
+    private var hasDeferredBackgroundCheck = false
 
     private override init() {
         let delegate = UpdaterDelegate()
@@ -130,8 +158,13 @@ final class AppUpdater: NSObject {
         let newChannel = UpdatePolicy.channel(from: saved)
         guard newChannel != delegate.channel else { return }
         delegate.channel = newChannel
-        if newChannel == .beta, delegate.betaFeedURL == nil {
-            Task { _ = await fetchLatestBeta() }
+        if newChannel == .beta, delegate.betaFeedURL == nil, !delegate.hasNoActiveBetaRelease {
+            Task { @MainActor [weak self] in
+                _ = await self?.fetchLatestBeta()
+            }
+        } else if hasDeferredBackgroundCheck {
+            hasDeferredBackgroundCheck = false
+            updaterController.updater.resetUpdateCycle()
         }
     }
 
@@ -151,6 +184,7 @@ final class AppUpdater: NSObject {
 
     func checkForUpdates() {
         if delegate.channel == .beta {
+            hasDeferredBackgroundCheck = false
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let resolved = await self.fetchLatestBeta()
@@ -178,14 +212,29 @@ final class AppUpdater: NSObject {
 
     // MARK: - Beta appcast fetch
 
+    func handleDeferredBetaBackgroundCheck() {
+        guard delegate.channel == .beta else { return }
+        hasDeferredBackgroundCheck = true
+        Task { @MainActor [weak self] in
+            _ = await self?.fetchLatestBeta()
+        }
+    }
+
     private func fetchLatestBeta() async -> Bool {
         let previousFallback = betaFeedResolver.hasNoActiveBetaRelease
         let previousFetchFailed = betaFeedResolver.lastBetaFetchFailed
         let success = await betaFeedResolver.fetchLatestBeta()
         delegate.betaFeedURL = betaFeedResolver.currentBetaFeedURL
+        delegate.hasNoActiveBetaRelease = betaFeedResolver.hasNoActiveBetaRelease
         if betaFeedResolver.hasNoActiveBetaRelease != previousFallback
             || betaFeedResolver.lastBetaFetchFailed != previousFetchFailed {
             NotificationCenter.default.post(name: .appLockerBetaFallbackDidChange, object: nil)
+        }
+        if hasDeferredBackgroundCheck,
+           delegate.channel == .beta,
+           delegate.betaFeedURL != nil || delegate.hasNoActiveBetaRelease {
+            hasDeferredBackgroundCheck = false
+            updaterController.updater.resetUpdateCycle()
         }
         return success
     }
