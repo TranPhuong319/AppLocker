@@ -53,6 +53,19 @@ struct AppUpdaterTests {
         #expect(UpdatePolicy.effectiveNotificationChannel(selectedChannel: .beta, betaFeedURL: nil) == .stable)
     }
 
+    @Test("Beta update checks are blocked until feed resolves or explicit no-prerelease fallback is confirmed")
+    func validateUpdateCheckGating() throws {
+        let betaURL = "https://example.com/beta/appcast.xml"
+
+        try UpdatePolicy.validateUpdateCheck(channel: .stable, betaFeedURL: nil, hasNoActiveBetaRelease: false)
+        try UpdatePolicy.validateUpdateCheck(channel: .beta, betaFeedURL: betaURL, hasNoActiveBetaRelease: false)
+        try UpdatePolicy.validateUpdateCheck(channel: .beta, betaFeedURL: nil, hasNoActiveBetaRelease: true)
+
+        #expect(throws: BetaFeedError.unavailable) {
+            try UpdatePolicy.validateUpdateCheck(channel: .beta, betaFeedURL: nil, hasNoActiveBetaRelease: false)
+        }
+    }
+
     @Test("Extracts appcast.xml URL from first GitHub prerelease only")
     func extractBetaAppcastURL() throws {
         let json = """
