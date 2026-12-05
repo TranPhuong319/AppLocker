@@ -34,6 +34,62 @@ enum AlertShow {
         defaultIndex: Int? = nil,
         destructiveIndex: Int? = nil
     ) -> AlertResult {
+        let (alert, displayedButtons) = makeAlert(
+            title: title,
+            message: message,
+            style: style,
+            buttons: buttons,
+            cancelIndex: cancelIndex,
+            defaultIndex: defaultIndex,
+            destructiveIndex: destructiveIndex
+        )
+        NSApplication.shared.activate()
+        let response = runAlert(alert)
+        return resolveResult(response, displayedButtons: displayedButtons, cancelIndex: cancelIndex)
+    }
+
+    @discardableResult
+    static func showAsync(
+        title: String,
+        message: String,
+        style: NSAlert.Style,
+        buttons: [String],
+        cancelIndex: Int? = nil,
+        defaultIndex: Int? = nil,
+        destructiveIndex: Int? = nil
+    ) async -> AlertResult {
+        let (alert, displayedButtons) = makeAlert(
+            title: title,
+            message: message,
+            style: style,
+            buttons: buttons,
+            cancelIndex: cancelIndex,
+            defaultIndex: defaultIndex,
+            destructiveIndex: destructiveIndex
+        )
+        NSApplication.shared.activate()
+        let response = await runAlertAsync(alert)
+        return resolveResult(response, displayedButtons: displayedButtons, cancelIndex: cancelIndex)
+    }
+
+    /// Hiển thị Alert đơn giản chỉ có 1 nút OK
+    static func showInfo(
+        title: String,
+        message: String,
+        style: NSAlert.Style = .informational
+    ) {
+        _ = show(title: title, message: message, style: style, buttons: ["OK"])
+    }
+
+    private static func makeAlert(
+        title: String,
+        message: String,
+        style: NSAlert.Style,
+        buttons: [String],
+        cancelIndex: Int? = nil,
+        defaultIndex: Int? = nil,
+        destructiveIndex: Int? = nil
+    ) -> (NSAlert, [String]) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = message
@@ -53,10 +109,14 @@ enum AlertShow {
                 button.keyEquivalent = ""
             }
         }
+        return (alert, displayedButtons)
+    }
 
-        NSApplication.shared.activate()
-        let response = runAlert(alert)
-
+    private static func resolveResult(
+        _ response: NSApplication.ModalResponse,
+        displayedButtons: [String],
+        cancelIndex: Int?
+    ) -> AlertResult {
         let index: Int
         switch response {
         case .alertFirstButtonReturn:  index = 0
@@ -73,21 +133,11 @@ enum AlertShow {
         return .button(index: index, title: displayedButtons[index])
     }
 
-    /// Hiển thị Alert đơn giản chỉ có 1 nút OK
-    static func showInfo(
-        title: String,
-        message: String,
-        style: NSAlert.Style = .informational
-    ) {
-        _ = show(title: title, message: message, style: style, buttons: ["OK"])
-    }
-
     /// Chạy alert: chỉ gắn dạng sheet khi có window thực thụ (không phải menu bar/status bar),
     /// ngược lại hiện modal độc lập
     @discardableResult
     private static func runAlert(_ alert: NSAlert) -> NSApplication.ModalResponse {
-        let focusedWindow = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first(where: isValidSheetWindow)
-        if let window = focusedWindow {
+        if let window = activeSheetWindow {
             alert.window.appearance = window.appearance
             var modalResponse: NSApplication.ModalResponse = .alertFirstButtonReturn
             alert.beginSheetModal(for: window) { response in
@@ -102,6 +152,22 @@ enum AlertShow {
             alert.window.orderOut(nil)
             return response
         }
+    }
+
+    private static func runAlertAsync(_ alert: NSAlert) async -> NSApplication.ModalResponse {
+        if let window = activeSheetWindow {
+            alert.window.appearance = window.appearance
+            return await alert.beginSheetModal(for: window)
+        } else {
+            alert.window.appearance = NSApp.appDelegate?.currentThemeAppearance
+            let response = alert.runModal()
+            alert.window.orderOut(nil)
+            return response
+        }
+    }
+
+    private static var activeSheetWindow: NSWindow? {
+        [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first(where: isValidSheetWindow)
     }
 
     private static func isValidSheetWindow(_ window: NSWindow) -> Bool {

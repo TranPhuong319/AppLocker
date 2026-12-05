@@ -98,7 +98,7 @@ struct DeleteQueueSheet: View {
             .keyboardShortcut(.defaultAction)
             .controlSize(.large)
         }
-        .syncEqualWidth(into: $maxButtonWidth, keepMax: false)
+        .syncEqualWidth(into: $maxButtonWidth)
         .padding(.horizontal)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity)

@@ -54,9 +54,6 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - NSWindowDelegate
     func windowWillClose(_ notification: Notification) {
-        if let window = (notification.object as? NSWindow) ?? window {
-            WindowManager.deactivateRegularPolicy(for: window)
-        }
         WelcomeWindowController.shared = nil
         if !isCompletingOnboarding {
             NSApp.terminate(nil)

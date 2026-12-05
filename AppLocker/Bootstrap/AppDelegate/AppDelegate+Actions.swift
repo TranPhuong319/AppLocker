@@ -91,7 +91,6 @@ extension AppDelegate {
     }
 
     @objc func openSettings() {
-        NSApp.activate()
         SettingsWindowController.show()
     }
 

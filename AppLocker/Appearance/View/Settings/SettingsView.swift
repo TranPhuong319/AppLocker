@@ -5,6 +5,7 @@
 //  Created by Doe Phương on 18/8/25.
 //
 
+import LocalAuthentication
 import SwiftUI
 
 // MARK: - Settings Navigator
@@ -20,9 +21,53 @@ final class SettingsNavigator {
     }
 
     var onTabChanged: ((SettingsTab, SettingsTab) -> Void)?
+    var isSecurityUnlocked: Bool = false
+    private(set) var isAuthenticatingSecurity: Bool = false
 
     init(selectedTab: SettingsTab = .general) {
         self.selectedTab = selectedTab
+    }
+
+    func unlockSecurity() {
+        guard !isAuthenticatingSecurity else { return }
+        isAuthenticatingSecurity = true
+        Task { @MainActor in
+            defer { isAuthenticatingSecurity = false }
+            do {
+                let success = try await AuthenticationManager.authenticate(
+                    reason: String(localized: "unlock security settings")
+                )
+                if success {
+                    SettingsWindowController.restoreFocusAfterAuthentication()
+                    withAnimation(.snappy(duration: 0.3)) {
+                        self.isSecurityUnlocked = true
+                    }
+                }
+            } catch {
+                if Self.shouldRestoreFocus(for: error) {
+                    SettingsWindowController.restoreFocusAfterAuthentication()
+                }
+                Logfile.app.debug(
+                    "[SecurityTab] Authentication failed: \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+    }
+
+    private static func shouldRestoreFocus(for error: Error) -> Bool {
+        guard let laError = error as? LAError else { return false }
+        return laError.code == .userCancel || laError.code == .authenticationFailed
+    }
+
+    func lockSecurity(animated: Bool = true) {
+        guard isSecurityUnlocked else { return }
+        if animated {
+            withAnimation(.snappy(duration: 0.3)) {
+                isSecurityUnlocked = false
+            }
+        } else {
+            isSecurityUnlocked = false
+        }
     }
 }
 
@@ -33,7 +78,6 @@ struct SettingsView: View {
     @State private var navigationHistory: [SettingsTab] = [.general]
     @State private var historyIndex: Int = 0
     @State private var isNavigatingHistory: Bool = false
-    @State private var isSecurityUnlocked: Bool = false
     private var isMock: Bool
 
     init(
@@ -56,7 +100,7 @@ struct SettingsView: View {
                             securityLockIcon
                         }
                         .buttonStyle(.plain)
-                        .help(isSecurityUnlocked ? "Lock security settings" : "Unlock security settings")
+                        .help(navigator.isSecurityUnlocked ? "Lock security settings" : "Unlock security settings")
                     }
                 }
                 .padding(.vertical, 2)
@@ -100,36 +144,23 @@ struct SettingsView: View {
             handleTabChange(to: newTab)
         }
         .onReceive(NotificationCenter.default.publisher(for: .settingsWindowWillClose)) { _ in
-            isSecurityUnlocked = false
+            navigator.lockSecurity(animated: false)
         }
     }
 
     private func toggleSecurityLock() {
-        if isSecurityUnlocked {
-            withAnimation(.snappy(duration: 0.3)) {
-                isSecurityUnlocked = false
-            }
+        if navigator.isSecurityUnlocked {
+            navigator.lockSecurity()
         } else if navigator.selectedTab != .security {
             navigator.selectedTab = .security
         } else {
-            Task {
-                do {
-                    let success = try await AuthenticationManager.authenticate(
-                        reason: String(localized: "unlock security settings")
-                    )
-                    if success {
-                        withAnimation(.snappy(duration: 0.3)) {
-                            isSecurityUnlocked = true
-                        }
-                    }
-                } catch {}
-            }
+            navigator.unlockSecurity()
         }
     }
 
     private func handleTabChange(to newTab: SettingsTab) {
         if newTab != .security {
-            isSecurityUnlocked = false
+            navigator.lockSecurity(animated: false)
         }
         if isNavigatingHistory {
             isNavigatingHistory = false
@@ -157,10 +188,10 @@ struct SettingsView: View {
     }
 
     private var securityLockIcon: some View {
-        Image(systemName: isSecurityUnlocked ? "lock.open.fill" : "lock.fill")
+        Image(systemName: navigator.isSecurityUnlocked ? "lock.open.fill" : "lock.fill")
             .magicSymbolReplace()
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(isSecurityUnlocked ? .blue : .secondary)
+            .foregroundStyle(navigator.isSecurityUnlocked ? .blue : .secondary)
     }
 
     private var usesGroupedForm: Bool {
@@ -168,7 +199,7 @@ struct SettingsView: View {
         case .general, .appearance, .updates:
             return true
         case .security:
-            return isSecurityUnlocked || isMock
+            return navigator.isSecurityUnlocked || isMock
         case .activity, .diagnostics:
             return false
         }
@@ -180,7 +211,7 @@ struct SettingsView: View {
         case .general:
             GeneralSettingsTab(isMock: isMock)
         case .security:
-            SecuritySettingsTab(isUnlocked: $isSecurityUnlocked, isMock: isMock)
+            SecuritySettingsTab(navigator: navigator, isMock: isMock)
         case .activity:
             ActivitySettingsTab(isMock: isMock)
         case .appearance:

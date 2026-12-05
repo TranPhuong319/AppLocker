@@ -14,21 +14,19 @@ enum WindowSurface {
 
 enum WindowSizing {
     case fixed(NSSize)
-    case resizable(initial: NSSize, min: NSSize, max: NSSize? = nil)
+    case resizable(initial: NSSize, min: NSSize)
 
     var initialSize: NSSize {
         switch self {
-        case .fixed(let size), .resizable(let size, _, _):
+        case .fixed(let size), .resizable(let size, _):
             return size
         }
     }
 
     var minSize: NSSize {
         switch self {
-        case .fixed(let size):
+        case .fixed(let size), .resizable(_, let size):
             return size
-        case .resizable(_, let min, _):
-            return min
         }
     }
 
@@ -36,8 +34,8 @@ enum WindowSizing {
         switch self {
         case .fixed(let size):
             return size
-        case .resizable(_, _, let max):
-            return max
+        case .resizable:
+            return nil
         }
     }
 
@@ -74,10 +72,12 @@ enum WindowManager {
     private static var hasConfiguredTheme = false
     private static var activeThemeAppearance: NSAppearance?
 
+    #if DEBUG
     static var regularPolicyWindowCount: Int {
         pruneDeallocatedRegularWindows()
         return regularPolicyWindows.allObjects.count
     }
+    #endif
 
     static func appearance(forTheme theme: String) -> NSAppearance? {
         switch theme {
@@ -103,6 +103,7 @@ enum WindowManager {
         return appearance(forTheme: theme)
     }
 
+    #if DEBUG
     static func resetForTesting() {
         hasConfiguredTheme = false
         activeThemeAppearance = nil
@@ -112,6 +113,7 @@ enum WindowManager {
         regularPolicyCloseObservers.removeAll()
         regularPolicyWindows.removeAllObjects()
     }
+    #endif
 
     /// Registers a window as requiring `.regular` activation policy (Dock icon & menu bar)
     /// and switches the application policy if needed.

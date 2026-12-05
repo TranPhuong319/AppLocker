@@ -51,18 +51,38 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     static func show() {
         guard let window = shared.window else { return }
+        let wasAccessory = NSApp.activationPolicy() != .regular
         WindowManager.activateRegularPolicy(for: window)
+        NSApp.activate()
         shared.showWindow(nil)
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        if wasAccessory {
+            // shortcut: 50ms lets WindowServer/Dock finish .accessory -> .regular before re-asserting menu bar focus.
+            Task { @MainActor [weak window] in
+                try? await Task.sleep(for: .milliseconds(50))
+                guard let window, window.isVisible, !NSApp.isActive || !window.isKeyWindow else { return }
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
         NotificationCenter.default.post(name: .settingsWindowDidOpen, object: window)
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let window = (notification.object as? NSWindow) ?? window {
-            WindowManager.deactivateRegularPolicy(for: window)
-        }
         NotificationCenter.default.post(name: .settingsWindowWillClose, object: window)
+    }
+
+    static func restoreFocusAfterAuthentication() {
+        guard let window = shared.window, window.isVisible else { return }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        // shortcut: 80ms delay covers async coreautha dismissal; replace if Apple adds a completion hook.
+        Task { @MainActor [weak window] in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard let window, window.isVisible, !NSApp.isActive || !window.isKeyWindow else { return }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
