@@ -109,11 +109,8 @@ extension AppDelegate {
         while process.isRunning && ContinuousClock.now - start < timeout {
             do {
                 try await Task.sleep(for: .milliseconds(50))
-            } catch is CancellationError {
-                Logfile.app.info("[Bootstrap] launchctl wait task cancelled.")
-                break
             } catch {
-                Logfile.app.warning("[Bootstrap] Sleep interrupted: \(error.localizedDescription, privacy: .public)")
+                Logfile.app.info("[Bootstrap] launchctl wait task cancelled.")
                 break
             }
         }

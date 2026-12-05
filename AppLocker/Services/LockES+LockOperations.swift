@@ -42,28 +42,6 @@ extension LockES {
         }
     }
 
-    /// Synchronous toggle lock state (used by synchronous unit tests).
-    func toggleLock(for paths: [String]) {
-        let previousLockedApps = lockedApps
-        var hasConfigChanged = false
-
-        for path in paths {
-            if lockedApps.removeValue(forKey: path) != nil {
-                hasConfigChanged = true
-            } else {
-                let knownName = allApps.first(where: { $0.path == path })?.name
-                if let config = Self.resolveLockedAppConfig(for: path, knownName: knownName) {
-                    lockedApps[path] = config
-                    hasConfigChanged = true
-                }
-            }
-        }
-
-        if hasConfigChanged && !save() {
-            lockedApps = previousLockedApps
-        }
-    }
-
     private nonisolated static func resolveLockedAppConfig(
         for path: String,
         knownName: String?
@@ -100,41 +78,45 @@ extension LockES {
         )
     }
 
+    private func mutateLockedApps(_ mutate: () -> Bool) {
+        let previousLockedApps = lockedApps
+        if mutate() && !save() {
+            lockedApps = previousLockedApps
+        }
+    }
+
     /// Mark locked apps as hidden in the locked list.
     func hideApps(for paths: [String]) {
-        let previousLockedApps = lockedApps
-        var hasConfigChanged = false
-        for path in paths where lockedApps[path] != nil {
-            lockedApps[path]?.isHidden = true
-            hasConfigChanged = true
-        }
-        if hasConfigChanged && !save() {
-            lockedApps = previousLockedApps
+        mutateLockedApps {
+            var changed = false
+            for path in paths where lockedApps[path] != nil {
+                lockedApps[path]?.isHidden = true
+                changed = true
+            }
+            return changed
         }
     }
 
     /// Unhide previously hidden locked apps.
     func unhideApps(for paths: [String]) {
-        let previousLockedApps = lockedApps
-        var hasConfigChanged = false
-        for path in paths where lockedApps[path]?.isHidden == true {
-            lockedApps[path]?.isHidden = false
-            hasConfigChanged = true
-        }
-        if hasConfigChanged && !save() {
-            lockedApps = previousLockedApps
+        mutateLockedApps {
+            var changed = false
+            for path in paths where lockedApps[path]?.isHidden == true {
+                lockedApps[path]?.isHidden = false
+                changed = true
+            }
+            return changed
         }
     }
 
     /// Remove applications completely from the locked configuration.
     func removeApps(for paths: [String]) {
-        let previousLockedApps = lockedApps
-        var hasConfigChanged = false
-        for path in paths where lockedApps.removeValue(forKey: path) != nil {
-            hasConfigChanged = true
-        }
-        if hasConfigChanged && !save() {
-            lockedApps = previousLockedApps
+        mutateLockedApps {
+            var changed = false
+            for path in paths where lockedApps.removeValue(forKey: path) != nil {
+                changed = true
+            }
+            return changed
         }
     }
 
