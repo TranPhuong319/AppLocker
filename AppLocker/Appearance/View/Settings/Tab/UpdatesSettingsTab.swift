@@ -125,6 +125,9 @@ struct UpdatesSettingsTab: View {
             updateSparkleStatus()
         }
         .onChange(of: selectedChannelRaw) { _, _ in
+            if !isMock {
+                AppUpdater.shared.syncChannelFromDefaults()
+            }
             updateSparkleStatus()
         }
     }
