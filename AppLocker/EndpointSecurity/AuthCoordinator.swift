@@ -69,7 +69,7 @@ final class AuthCoordinator {
     var remainingSeconds: Int = 60
     var pendingDebounceTask: Task<Void, Never>?
     var countdownTask: Task<Void, Never>?
-    var singleAppWatchdogTask: Task<Void, Never>?
+    var authWatchdogTask: Task<Void, Never>?
     var activeBatchSessionID: UUID?
     var batchReAuthTask: Task<Void, Never>?
 
@@ -181,8 +181,8 @@ final class AuthCoordinator {
             single app prompt was active. Cancelling LAContext immediately.
             """
         )
-        singleAppWatchdogTask?.cancel()
-        singleAppWatchdogTask = nil
+        authWatchdogTask?.cancel()
+        authWatchdogTask = nil
         phase = .idle
         dependencies.cancelAuth()
     }
@@ -294,8 +294,8 @@ final class AuthCoordinator {
                 phase = .single(pid: nil, upgradingToBatch: true)
                 pendingDebounceTask?.cancel()
                 pendingDebounceTask = nil
-                singleAppWatchdogTask?.cancel()
-                singleAppWatchdogTask = Task { @MainActor [weak self] in
+                authWatchdogTask?.cancel()
+                authWatchdogTask = Task { @MainActor [weak self] in
                     guard let self else { return }
                     try? await self.dependencies.sleep(.seconds(2))
                     guard !Task.isCancelled, self.isUpgradingToBatch else { return }
@@ -303,7 +303,7 @@ final class AuthCoordinator {
                         "[Auth] Batch upgrade LAContext did not resume in time. Forcing transition to batch."
                     )
                     self.phase = .idle
-                    self.singleAppWatchdogTask = nil
+                    self.authWatchdogTask = nil
                     if !self.pendingApps.isEmpty {
                         self.processIncomingQueue()
                     }
