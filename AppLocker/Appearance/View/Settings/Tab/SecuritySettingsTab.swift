@@ -8,19 +8,18 @@
 import SwiftUI
 
 struct SecuritySettingsTab: View {
-    @Binding var isUnlocked: Bool
+    let navigator: SettingsNavigator
     let isMock: Bool
 
     private var installer = ExtensionInstaller.shared
     @State private var isProtectionEnabled: Bool = !LockES.shared.isProtectionDisabled
     @State private var allowIncomingCalls: Bool = false
     @State private var autoLockTimeoutMinutes: Int = 0
-    @State private var isAuthenticating: Bool = false
     @State private var isConfirmingDisable: Bool = false
     @AppStorage("batchAuthCountdownSeconds") private var authCountdownSeconds: Double = 30
 
-    init(isUnlocked: Binding<Bool> = .constant(false), isMock: Bool = false) {
-        self._isUnlocked = isUnlocked
+    init(navigator: SettingsNavigator = SettingsNavigator(), isMock: Bool = false) {
+        self.navigator = navigator
         #if DEBUG
         self.isMock = isMock || PreviewEnvironment.isRunningInPreview
         #else
@@ -30,7 +29,7 @@ struct SecuritySettingsTab: View {
 
     var body: some View {
         Group {
-            if isUnlocked || isMock {
+            if navigator.isSecurityUnlocked || isMock {
                 unlockedContent
             } else {
                 lockedStateView
@@ -41,12 +40,12 @@ struct SecuritySettingsTab: View {
         }
         .onDisappear {
             if !isMock {
-                isUnlocked = false
+                navigator.lockSecurity(animated: false)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             if !isMock {
-                isUnlocked = false
+                navigator.lockSecurity(animated: false)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willBecomeActiveNotification)) { _ in
@@ -71,7 +70,9 @@ struct SecuritySettingsTab: View {
         } description: {
             Text("Unlock to view security settings")
         } actions: {
-            Button(action: unlockSecurityTab) {
+            Button {
+                navigator.unlockSecurity()
+            } label: {
                 Text("Unlock")
                     .padding(.horizontal, 8)
             }
@@ -86,7 +87,7 @@ struct SecuritySettingsTab: View {
         Form {
             Section(header: Text("Application Lock Protection")) {
                 Toggle(isOn: Binding(
-                    get: { isProtectionEnabled && !isConfirmingDisable && (isMock || installer.isInstalled) },
+                    get: { isProtectionEnabled && (isMock || installer.isInstalled) },
                     set: { newValue in
                         handleLockToggle(newValue: newValue)
                     }
@@ -186,7 +187,9 @@ struct SecuritySettingsTab: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if !isMock {
-                    Button(action: lockSecurityTab) {
+                    Button {
+                        navigator.lockSecurity()
+                    } label: {
                         Label("Lock", systemImage: "lock.open.fill")
                     }
                     .help("Lock security settings")
@@ -217,41 +220,13 @@ private extension SecuritySettingsTab {
         autoLockTimeoutMinutes = LockES.shared.autoLockTimeoutMinutes
     }
 
-    func unlockSecurityTab() {
-        guard !isAuthenticating else { return }
-        isAuthenticating = true
-        Task {
-            defer { isAuthenticating = false }
-            do {
-                let success = try await AuthenticationManager.authenticate(
-                    reason: String(localized: "unlock security settings")
-                )
-                if success {
-                    withAnimation(.snappy(duration: 0.3)) {
-                        self.isUnlocked = true
-                    }
-                }
-            } catch {
-                Logfile.app.debug(
-                    "[SecurityTab] Authentication failed: \(error.localizedDescription, privacy: .public)"
-                )
-            }
-        }
-    }
-
-    func lockSecurityTab() {
-        withAnimation(.snappy(duration: 0.3)) {
-            isUnlocked = false
-        }
-    }
-
     func handleLockToggle(newValue: Bool) {
         guard !isConfirmingDisable else { return }
 
         if !isMock && !newValue {
             isConfirmingDisable = true
             Task { @MainActor in
-                let confirmation = AlertShow.show(
+                let confirmation = await AlertShow.showAsync(
                     title: String(localized: "Turn Off Application Lock?"),
                     message: String(localized: """
                         Disabling protection will allow all locked applications to be opened without authentication.

@@ -72,7 +72,7 @@ struct MissingAppsSheet: View {
                 label: {
                     Text(String(localized: "Hide"))
                         .font(.system(size: 13, weight: .medium))
-                        .equalWidthButtonLabel(minWidth: maxButtonWidth, horizontalPadding: 8)
+                        .equalWidthButtonLabel(minWidth: maxButtonWidth)
                 }
             )
             .buttonStyle(.bordered)
@@ -88,7 +88,7 @@ struct MissingAppsSheet: View {
                     label: {
                         Text(String(localized: "Cancel"))
                             .font(.system(size: 13, weight: .medium))
-                            .equalWidthButtonLabel(minWidth: maxButtonWidth, horizontalPadding: 8)
+                            .equalWidthButtonLabel(minWidth: maxButtonWidth)
                     }
                 )
                 .buttonStyle(.bordered)
@@ -103,7 +103,7 @@ struct MissingAppsSheet: View {
                     label: {
                         Text(String(localized: "Remove"))
                             .font(.system(size: 13, weight: .semibold))
-                            .equalWidthButtonLabel(minWidth: maxButtonWidth, horizontalPadding: 8)
+                            .equalWidthButtonLabel(minWidth: maxButtonWidth)
                     }
                 )
                 .buttonStyle(.borderedProminent)

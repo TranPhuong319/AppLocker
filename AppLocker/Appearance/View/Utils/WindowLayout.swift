@@ -90,14 +90,10 @@ extension View {
         }
     }
 
-    func equalWidthButtonLabel(
-        minWidth: CGFloat?,
-        horizontalPadding: CGFloat = 10
-    ) -> some View {
+    func equalWidthButtonLabel(minWidth: CGFloat?) -> some View {
         self
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, horizontalPadding)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(key: EqualWidthKey.self, value: geo.size.width)
@@ -106,10 +102,16 @@ extension View {
             .frame(minWidth: minWidth)
     }
 
-    func syncEqualWidth(into width: Binding<CGFloat?>, keepMax: Bool = true) -> some View {
+    func syncEqualWidth(into width: Binding<CGFloat?>) -> some View {
         onPreferenceChange(EqualWidthKey.self) { measured in
             guard measured > 0 else { return }
-            width.wrappedValue = keepMax ? max(width.wrappedValue ?? 0, measured) : measured
+            if width.wrappedValue == nil {
+                width.wrappedValue = measured
+            } else if abs((width.wrappedValue ?? 0) - measured) > 0.5 {
+                withAnimation(.snappy(duration: 0.22)) {
+                    width.wrappedValue = measured
+                }
+            }
         }
     }
 }
