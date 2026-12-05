@@ -141,7 +141,6 @@ final class AppUpdater: NSObject {
         delegate.channel = UpdatePolicy.channel(
             from: UserDefaults.standard.string(forKey: "updateChannel")
         )
-        observeUserDefaults()
 
         updaterController.startUpdater()
         if delegate.channel == .beta {
@@ -153,7 +152,7 @@ final class AppUpdater: NSObject {
 
     // MARK: - Channel sync (SOURCE OF TRUTH = UserDefaults)
 
-    private func syncChannelFromDefaults() {
+    func syncChannelFromDefaults() {
         let saved = UserDefaults.standard.string(forKey: "updateChannel")
         let newChannel = UpdatePolicy.channel(from: saved)
         guard newChannel != delegate.channel else { return }
@@ -165,18 +164,6 @@ final class AppUpdater: NSObject {
         } else if hasDeferredBackgroundCheck {
             hasDeferredBackgroundCheck = false
             updaterController.updater.resetUpdateCycle()
-        }
-    }
-
-    private func observeUserDefaults() {
-        NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.syncChannelFromDefaults()
-            }
         }
     }
 
@@ -193,12 +180,7 @@ final class AppUpdater: NSObject {
                     Logfile.app.error("[Updater] Aborting manual beta update check: beta feed unavailable.")
                     AlertShow.showInfo(
                         title: String(localized: "Update Check Failed"),
-                        message: String(
-                            localized: """
-                            Could not fetch the Beta update feed from GitHub. \
-                            Please check your internet connection or try again later.
-                            """
-                        ),
+                        message: BetaFeedError.unavailable.localizedDescription,
                         style: .warning
                     )
                     return
