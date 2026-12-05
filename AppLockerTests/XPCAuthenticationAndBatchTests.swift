@@ -40,8 +40,9 @@ struct XPCAuthenticationAndBatchTests {
         defer { connection.invalidate(); listener.invalidate() }
 
         let proxy = try #require(connection.remoteObjectProxy as? ESAppProtocol)
+        let uid = getuid()
         #expect(callAllowConfigAccess(proxy: proxy, pid: getpid()) == true)
-        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppPID } == getpid())
+        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[uid]?.pid } == getpid())
 
         proxy.updateIncomingCallRingingState(true)
         let callDeadline = Date().addingTimeInterval(1.0)
@@ -52,7 +53,9 @@ struct XPCAuthenticationAndBatchTests {
 
         // Simulate PID-recycling / PIDversion mismatch on existing XPC connection
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPIDVersion = (manager.authenticatedMainAppPIDVersion ?? 0) &+ 1
+            if let current = manager.authenticatedMainAppsByUID[uid] {
+                manager.authenticatedMainAppsByUID[uid] = (pid: current.pid, version: current.version &+ 1)
+            }
         }
         #expect(callAllowConfigAccess(proxy: proxy, pid: getpid()) == false)
     }

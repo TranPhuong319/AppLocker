@@ -13,13 +13,12 @@ import Testing
 
 @Suite("EndpointSecurity Hardening, Config Monitoring & Migration Tests", .serialized)
 struct EndpointSecurityTamperHardeningTests {
-    @Test("ESTamper isAuthorized rejects PID-recycled process whose pidversion mismatches authenticatedMainAppPID")
+    @Test("ESTamper isAuthorized rejects PID-recycled process whose pidversion mismatches authenticatedMainAppsByUID")
     func isAuthorizedRejectsPidVersionMismatch() {
         let manager = ESManager(isTesting: true)
         let mainPID: pid_t = 44_445
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[501] = (pid: mainPID, version: 100)
         }
 
         let targetPath = "/Users/Shared/AppLocker/501/config.plist"
@@ -112,8 +111,7 @@ struct EndpointSecurityTamperHardeningTests {
         let manager = ESManager(isTesting: true)
         let mainPID: pid_t = 44_446
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainPID
-            manager.authenticatedMainAppPIDVersion = 200
+            manager.authenticatedMainAppsByUID[501] = (pid: mainPID, version: 200)
         }
         let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 200, uid: 501)
 
@@ -199,58 +197,31 @@ struct EndpointSecurityTamperHardeningTests {
     @Test("LockES.migrateApp preserves executable name from CFBundleExecutable")
     @MainActor
     func migrateAppPreservesExecutableName() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerMigrateTest-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let suiteName = "com.TranPhuong319.MigrateTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-            try? FileManager.default.removeItem(at: tempDir)
-        }
+        let env = try IsolatedStateEnv.make(prefix: "MigrateTests")
+        defer { env.cleanup() }
 
-        let renamedBundle = tempDir.appendingPathComponent("RenamedApp.app", isDirectory: true)
-        let contents = renamedBundle.appendingPathComponent("Contents", isDirectory: true)
-        let macOSDir = contents.appendingPathComponent("MacOS", isDirectory: true)
-        try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
-        let infoPlist: [String: Any] = [
-            "CFBundleIdentifier": "com.example.renamed",
-            "CFBundleExecutable": "ActualBinary",
-            "CFBundleName": "RenamedApp"
-        ]
-        let plistData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
-        try plistData.write(to: contents.appendingPathComponent("Info.plist"))
-        try Data("#!/bin/sh\n".utf8).write(to: macOSDir.appendingPathComponent("ActualBinary"))
-
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: 501)
-        let lockManager = LockES(configStore: store)
-        let oldPath = tempDir.appendingPathComponent("OldApp.app").path
-        lockManager.lockedApps[oldPath] = LockedAppConfig(
+        let renamedBundle = try env.makeAppBundle(
+            name: "RenamedApp",
+            bundleID: "com.example.renamed",
+            executableName: "ActualBinary"
+        )
+        let oldPath = env.tempDir.appendingPathComponent("OldApp.app").path
+        env.manager.lockedApps[oldPath] = LockedAppConfig(
             bundleID: "com.example.renamed",
             path: oldPath,
             execFile: "ActualBinary",
             name: "OldApp",
             cdhash: "deadbeef"
         )
-        lockManager.migrateApp(from: oldPath, to: renamedBundle.path)
-        #expect(lockManager.lockedApps[renamedBundle.path]?.execFile == "ActualBinary")
-        #expect(lockManager.lockedApps[renamedBundle.path]?.cdhash == "deadbeef")
+        env.manager.migrateApp(from: oldPath, to: renamedBundle.path)
+        #expect(env.manager.lockedApps[renamedBundle.path]?.execFile == "ActualBinary")
+        #expect(env.manager.lockedApps[renamedBundle.path]?.cdhash == "deadbeef")
     }
 
     @Test("Batch upgrade approval records grace period timestamp")
     @MainActor
     func batchUpgradeApprovalRecordsGraceTimestamp() async {
-        let coordinator = AuthCoordinator()
-        coordinator.dependencies.isBatchWindowVisible = { false }
-        coordinator.dependencies.showBatchWindow = {}
-        coordinator.dependencies.hideBatchWindow = {}
-        coordinator.dependencies.sendBlockedNotification = { _ in }
-        coordinator.dependencies.cancelAuth = {}
-        coordinator.dependencies.refreshWatchdog = { _ in }
-        coordinator.dependencies.processPendingApps = { _, _, _ in }
-        coordinator.dependencies.sleep = {
-            if $0 < .seconds(1) { await Task.yield() } else { try await Task.sleep(for: $0) }
-        }
+        let coordinator = TestSupport.makeAuthCoordinator()
 
         let authStarted: CheckedContinuation<Bool, Error> = await withCheckedContinuation { startCont in
             coordinator.dependencies.authenticate = { _ in
@@ -291,8 +262,7 @@ struct DebugTamperBypassTests {
         let mainPID: pid_t = 44_446
         let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: 100, uid: 501)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[501] = (pid: mainPID, version: 100)
         }
 
         let untrustedPID: pid_t = 88_778

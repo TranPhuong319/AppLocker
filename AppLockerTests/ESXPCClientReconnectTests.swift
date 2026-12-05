@@ -40,14 +40,14 @@ struct ESXPCClientReconnectTests {
         defer { client.disconnect() }
 
         client.connect()
-        try await waitUntil { connectCount.withLock { $0 } >= 1 }
+        try await TestSupport.waitUntil { connectCount.withLock { $0 } >= 1 }
         #expect(connectCount.withLock { $0 } == 1)
 
         // Simulate ESExtension process crash/restart by invalidating server-side XPC connection
         let serverConn = manager.xpcConnectionLock.withLock { manager.activeConnections.first }?.connection
         serverConn?.invalidate()
 
-        try await waitUntil { connectCount.withLock { $0 } >= 2 }
+        try await TestSupport.waitUntil { connectCount.withLock { $0 } >= 2 }
 
         #expect(isInstalled.withLock { $0 } == true)
         #expect(connectCount.withLock { $0 } == 2)
@@ -78,7 +78,7 @@ struct ESXPCClientReconnectTests {
         defer { client.disconnect() }
 
         client.connect()
-        try await waitUntil { maxRetriesCount.withLock { $0 } >= 1 }
+        try await TestSupport.waitUntil { maxRetriesCount.withLock { $0 } >= 1 }
 
         try await Task.sleep(for: .milliseconds(80))
         #expect(maxRetriesCount.withLock { $0 } == 1)
@@ -110,7 +110,7 @@ struct ESXPCClientReconnectTests {
         try await Task.sleep(for: .milliseconds(40))
         client.disconnect()
 
-        try await waitUntil { !client.shouldReconnect }
+        try await TestSupport.waitUntil { !client.shouldReconnect }
         try await Task.sleep(for: .milliseconds(200))
         #expect(maxRetriesCount.withLock { $0 } == 0)
         #expect(client.shouldReconnect == false)
@@ -146,7 +146,7 @@ struct ESXPCClientReconnectTests {
         defer { client.disconnect() }
 
         client.connect()
-        try await waitUntil { maxRetriesCount.withLock { $0 } >= 1 }
+        try await TestSupport.waitUntil { maxRetriesCount.withLock { $0 } >= 1 }
         try await Task.sleep(for: .milliseconds(80))
 
         #expect(connectionAttempts.withLock { $0 } == 5)
@@ -196,12 +196,12 @@ struct ESXPCClientReconnectTests {
         defer { client.disconnect() }
 
         client.connect()
-        try await waitUntil { scheduledDelaysCount.withLock { $0 } >= 1 }
+        try await TestSupport.waitUntil { scheduledDelaysCount.withLock { $0 } >= 1 }
 
         activeEndpoint.withLock { $0 = liveEndpoint }
         client.connect()
 
-        try await waitUntil { connectCount.withLock { $0 } >= 1 }
+        try await TestSupport.waitUntil { connectCount.withLock { $0 } >= 1 }
         try await Task.sleep(for: .milliseconds(300))
 
         #expect(connectCount.withLock { $0 } == 1)
@@ -277,16 +277,6 @@ struct ESXPCClientReconnectTests {
         #expect(installer.isInstalled == false)
         #expect(disconnectCount == 1)
         #expect(try outcomes.map { try $0.get() } == [.requiresReboot, .completed])
-    }
-
-    private func waitUntil(
-        timeout: Duration = .seconds(2),
-        condition: @Sendable () -> Bool
-    ) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 
     private static func makeUnresumedConnection(endpoint: NSXPCListenerEndpoint) -> NSXPCConnection {

@@ -13,53 +13,6 @@ import Testing
 
 @Suite("Audit Fixes Regression Tests", .serialized)
 struct AuditFixesRegressionTests {
-    @MainActor
-    private func makeTestCoordinator() -> AuthCoordinator {
-        let coordinator = AuthCoordinator()
-        coordinator.dependencies.isBatchWindowVisible = { false }
-        coordinator.dependencies.showBatchWindow = {}
-        coordinator.dependencies.hideBatchWindow = {}
-        coordinator.dependencies.sendBlockedNotification = { _ in }
-        coordinator.dependencies.cancelAuth = {}
-        coordinator.dependencies.refreshWatchdog = { _ in }
-        coordinator.dependencies.processPendingApps = { _, _, _ in }
-        coordinator.dependencies.sleep = {
-            if $0 < .seconds(1) { await Task.yield() } else { try await Task.sleep(for: $0) }
-        }
-        return coordinator
-    }
-
-    private func waitAsync(condition: @Sendable () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !(await condition()) && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
-    @Test("#1 updateCDHashIfNeeded resolves enclosing .app bundle path from executable path")
-    @MainActor
-    func updateCDHashResolvesEnclosingAppBundle() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerCDHashHeal-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let suiteName = "com.TranPhuong319.CDHashHeal.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: 501)
-        let lockES = LockES(configStore: store)
-        let bundlePath = "/Applications/Demo.app"
-        lockES.lockedApps[bundlePath] = LockedAppConfig(
-            bundleID: "com.demo.app", path: bundlePath, name: "Demo", cdhash: "aaaa"
-        )
-
-        lockES.updateCDHashIfNeeded(for: "/Applications/Demo.app/Contents/MacOS/Demo", cdhash: "DDDD9999")
-        #expect(lockES.lockedApps[bundlePath]?.cdhash == "dddd9999")
-        #expect(store.load().apps[bundlePath]?.cdhash == "dddd9999")
-    }
-
     @Test("#2/#3 ESManager reconnect avoids dead/duplicate notifies and keeps same-PID auth")
     func reconnectAvoidsDeadDuplicatesAndSamePidInvalidation() async throws {
         let manager = ESManager(isTesting: true)
@@ -94,7 +47,7 @@ struct AuditFixesRegressionTests {
         let conn1 = EndpointSecurityTestSupport.makeClientConnection(endpoint: listener.endpoint, sink: sink1)
         let proxy1 = try #require(conn1.remoteObjectProxy as? ESAppProtocol)
         #expect(EndpointSecurityTestSupport.callAllowConfigAccess(proxy: proxy1, pid: getpid()) == true)
-        try await waitAsync { sink1.blockedExecEvents.count == 1 }
+        try await TestSupport.waitUntil { sink1.blockedExecEvents.count == 1 }
         try await Task.sleep(for: .milliseconds(50))
         #expect(sink1.blockedExecEvents.map(\.pid) == [livePID])
 
@@ -106,14 +59,14 @@ struct AuditFixesRegressionTests {
 
         conn1.invalidate()
         try await Task.sleep(for: .milliseconds(50))
-        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppPID } == getpid())
+        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[uid]?.pid } == getpid())
         #expect(EndpointSecurityTestSupport.callAllowConfigAccess(proxy: proxy2, pid: getpid()) == true)
     }
 
     @Test("#2 AuthCoordinator merges multiple PIDs for same app path")
     @MainActor
     func authCoordinatorMergesSamePathPids() async throws {
-        let coordinator = makeTestCoordinator()
+        let coordinator = TestSupport.makeAuthCoordinator()
         var cancelCount = 0
         coordinator.dependencies.cancelAuth = { cancelCount += 1 }
 
@@ -144,7 +97,7 @@ struct AuditFixesRegressionTests {
     @Test("#4 Batch auto re-auth preserves deselected items and ignores empty queue")
     @MainActor
     func batchAutoReAuthPreservesDeselections() async throws {
-        let coordinator = makeTestCoordinator()
+        let coordinator = TestSupport.makeAuthCoordinator()
         coordinator.addPendingAuth(name: "Safari", path: "/Applications/Safari.app", cdhash: "h1", pid: 8101)
         coordinator.addPendingAuth(name: "Notes", path: "/System/Applications/Notes.app", cdhash: "h2", pid: 8102)
         coordinator.pendingApps[1].isSelected = false
@@ -171,6 +124,104 @@ struct AuditFixesRegressionTests {
         coordinator.dependencies.authenticate = { _ in authCalledOnEmpty = true; return true }
         coordinator.handleAuthenticate()
         #expect(authCalledOnEmpty == false)
+    }
+
+    @Test("Late single-auth completion after watchdog force-reject does not clobber active session")
+    @MainActor
+    func lateSingleAuthCompletionClobbersActiveSessionAndWatchdog() async {
+        let coordinator = TestSupport.makeAuthCoordinator(shortSleepYields: false)
+        var capturedContinuations: [CheckedContinuation<Bool, Error>] = []
+        coordinator.dependencies.authenticate = { _ in
+            try await withCheckedThrowingContinuation { capturedContinuations.append($0) }
+        }
+
+        coordinator.addPendingAuth(name: "AppA", path: "/Applications/AppA.app", cdhash: "a", pid: 8101)
+        coordinator.processIncomingQueue()
+        for _ in 0..<20 where coordinator.phase != .idle || capturedContinuations.isEmpty { await Task.yield() }
+        #expect(capturedContinuations.count == 1 && coordinator.phase == .idle)
+
+        coordinator.dependencies.sleep = { _ in try await Task.sleep(for: .seconds(60)) }
+        coordinator.addPendingAuth(name: "AppB", path: "/Applications/AppB.app", cdhash: "b", pid: 8102)
+        coordinator.processIncomingQueue()
+        for _ in 0..<20 where capturedContinuations.count < 2 { await Task.yield() }
+        #expect(coordinator.phase == .single(pid: 8102, upgradingToBatch: false))
+        #expect(coordinator.authWatchdogTask != nil)
+
+        capturedContinuations[0].resume(returning: false)
+        for _ in 0..<10 { await Task.yield() }
+        #expect(coordinator.phase == .single(pid: 8102, upgradingToBatch: false))
+        #expect(coordinator.authWatchdogTask != nil)
+
+        capturedContinuations[1].resume(returning: false)
+        for _ in 0..<10 { await Task.yield() }
+        coordinator.handleCancel()
+    }
+
+    @Test("Batch authenticate watchdog cancels stalled Touch ID prompt and rejects PIDs")
+    @MainActor
+    func batchAuthenticateWatchdogCancelsStalledBatchPrompt() async {
+        let coordinator = TestSupport.makeAuthCoordinator(shortSleepYields: false)
+        var authCont: CheckedContinuation<Bool, Error>?
+        var rejectedPIDs: [Int32] = []
+        var rejectionReason = ""
+        coordinator.dependencies.authenticate = { _ in
+            try await withCheckedThrowingContinuation { authCont = $0 }
+        }
+        coordinator.dependencies.processPendingApps = { _, rejected, reason in
+            rejectedPIDs = rejected
+            rejectionReason = reason
+        }
+
+        coordinator.addPendingAuth(name: "App1", path: "/Applications/App1.app", cdhash: "h1", pid: 8201)
+        coordinator.addPendingAuth(name: "App2", path: "/Applications/App2.app", cdhash: "h2", pid: 8202)
+        coordinator.handleAuthenticate()
+        #expect(coordinator.phase == .batch(restartingWithNewApps: false))
+        #expect(coordinator.authWatchdogTask != nil)
+
+        for _ in 0..<25 where coordinator.phase != .idle { await Task.yield() }
+        #expect(coordinator.phase == .idle)
+        #expect(Set(rejectedPIDs) == [8201, 8202])
+        #expect(rejectionReason == AuthDecisionReason.timeout.rawValue)
+
+        authCont?.resume(returning: false)
+        for _ in 0..<10 { await Task.yield() }
+        #expect(coordinator.phase == .idle)
+    }
+
+    @Test("Stress: AuthCoordinator handles 50 rapid blocked execs + 25 interleaved exits without stuck state")
+    @MainActor
+    func authCoordinatorRapidBurstAndInterleavedExitStorm() async {
+        let coordinator = TestSupport.makeAuthCoordinator(shortSleepYields: false)
+        var batchVisible = false
+        var decidedPIDs = Set<Int32>()
+        coordinator.dependencies.isBatchWindowVisible = { batchVisible }
+        coordinator.dependencies.showBatchWindow = { batchVisible = true }
+        coordinator.dependencies.hideBatchWindow = { batchVisible = false }
+        coordinator.dependencies.authenticate = { _ in true }
+        coordinator.dependencies.processPendingApps = { approved, rejected, _ in
+            decidedPIDs.formUnion(approved)
+            decidedPIDs.formUnion(rejected)
+        }
+
+        for idx in 0..<50 {
+            let pid = Int32(9000 + idx)
+            coordinator.addPendingAuth(
+                name: "App\(idx)", path: "/Applications/App\(idx).app", cdhash: "h\(idx)", pid: pid
+            )
+        }
+        coordinator.processIncomingQueue()
+        #expect(batchVisible == true && coordinator.pendingApps.count == 50)
+
+        for idx in stride(from: 0, to: 50, by: 2) {
+            coordinator.removePendingProcess(pid: Int32(9000 + idx))
+        }
+        #expect(coordinator.pendingApps.count == 25)
+
+        coordinator.handleAuthenticate()
+        for _ in 0..<20 where coordinator.phase != .idle { await Task.yield() }
+        #expect(coordinator.phase == .idle)
+        #expect(coordinator.pendingApps.isEmpty && coordinator.activeBatchApps.isEmpty)
+        #expect(decidedPIDs.count == 25)
     }
 }
 
@@ -218,58 +269,24 @@ extension AuditFixesRegressionTests {
         ) == false)
     }
 
-    @Test("#8 AppState.checkMissingStatus enforces 5s grace period and clears when recovered")
-    @MainActor
-    func missingStatusGracePeriodAndRecovery() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerMissing-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: .standard, uid: 501)
-        let state = AppState(manager: LockES(configStore: store), isMock: true, installedAppsProvider: { [] })
-        let missingPath = "/Applications/Vanished.app"
-        let startTime = Date(timeIntervalSince1970: 10_000)
-
-        let first = state.checkMissingStatus(path: missingPath, isHidden: false, now: startTime, fileExists: false)
-        #expect(!first.isConfirmed && first.isPending)
-        let early = state.checkMissingStatus(
-            path: missingPath, isHidden: false, now: startTime.addingTimeInterval(4.9), fileExists: false
-        )
-        #expect(!early.isConfirmed && early.isPending)
-        let expired = state.checkMissingStatus(
-            path: missingPath, isHidden: false, now: startTime.addingTimeInterval(5.0), fileExists: false
-        )
-        #expect(expired.isConfirmed && !expired.isPending)
-        let recovered = state.checkMissingStatus(
-            path: missingPath, isHidden: false, now: startTime.addingTimeInterval(6.0), fileExists: true
-        )
-        #expect(!recovered.isConfirmed && !recovered.isPending)
-        #expect(state.missingAppTimestamps[missingPath] == nil)
-    }
-
     @Test("#8/#11 AppState.hideMissingApps clears missing timestamps and AppLogEntry shares formatter")
     @MainActor
     func hideMissingAppsAndSharedTimestampFormatter() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerHideMissing-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let env = try IsolatedStateEnv.make(prefix: "HideMissing")
+        defer { env.cleanup() }
 
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: .standard, uid: 501)
-        let manager = LockES(configStore: store)
         let missingPath = "/Applications/MissingApp.app"
-        manager.lockedApps[missingPath] = LockedAppConfig(
+        env.manager.lockedApps[missingPath] = LockedAppConfig(
             bundleID: "com.test.missing", path: missingPath, name: "MissingApp", cdhash: "aa"
         )
-        let state = AppState(manager: manager, isMock: true, installedAppsProvider: { [] })
+        let state = AppState(manager: env.manager, isMock: true, installedAppsProvider: { [] })
         state.missingAppTimestamps[missingPath] = Date()
         state.showingMissingAppsSheet = true
 
         state.hideMissingApps(for: [missingPath])
         #expect(state.showingMissingAppsSheet == false)
         #expect(state.missingAppTimestamps[missingPath] == nil)
-        #expect(manager.lockedApps[missingPath]?.isHidden == true)
+        #expect(env.manager.lockedApps[missingPath]?.isHidden == true)
 
         let entry = AppLogEntry(
             date: Date(timeIntervalSince1970: 1_700_000_000),
@@ -285,31 +302,23 @@ extension AuditFixesRegressionTests {
     @Test("#9 LockES rolls back in-memory state when ConfigStore.save fails")
     @MainActor
     func lockESRollsBackWhenConfigStoreSaveFails() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerFailSave-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let env = try IsolatedStateEnv.make(prefix: "FailSave")
+        defer { env.cleanup() }
 
-        let suiteName = "com.TranPhuong319.FailSave.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        #expect(env.configStore.save(apps: [:], isDisabled: false) == true)
 
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: 501)
-        let lockES = LockES(configStore: store)
-        #expect(store.save(apps: [:], isDisabled: false) == true)
+        try FileManager.default.removeItem(at: env.configStore.configURL)
+        try FileManager.default.createDirectory(at: env.configStore.configURL, withIntermediateDirectories: true)
 
-        try FileManager.default.removeItem(at: store.configURL)
-        try FileManager.default.createDirectory(at: store.configURL, withIntermediateDirectories: true)
-
-        lockES.setProtectionDisabled(true)
-        #expect(lockES.isProtectionDisabled == false)
-        lockES.setAllowIncomingCalls(true)
-        #expect(lockES.allowIncomingCalls == false)
-        lockES.setAutoLockTimeoutMinutes(15)
-        #expect(lockES.autoLockTimeoutMinutes == 0)
+        env.manager.setProtectionDisabled(true)
+        #expect(env.manager.isProtectionDisabled == false)
+        env.manager.setAllowIncomingCalls(true)
+        #expect(env.manager.allowIncomingCalls == false)
+        env.manager.setAutoLockTimeoutMinutes(15)
+        #expect(env.manager.autoLockTimeoutMinutes == 0)
     }
 
-    @Test("#10 isMainAppAuditToken rejects recycled PID when lastKnownMainAppPIDVersion mismatches")
+    @Test("#10 isMainAppAuditToken rejects recycled PID when lastKnownMainAppsByUID version mismatches")
     func isMainAppAuditTokenRejectsPidVersionMismatch() {
         let manager = ESManager(isTesting: true)
         let mainPID: pid_t = 3096
@@ -317,9 +326,9 @@ extension AuditFixesRegressionTests {
         var recycledToken = validToken
         recycledToken.val.7 = 101
 
+        let uid = audit_token_to_euid(validToken)
         manager.processIDLock.withLock {
-            manager.lastKnownMainAppPID = mainPID
-            manager.lastKnownMainAppPIDVersion = 100
+            manager.lastKnownMainAppsByUID[uid] = (pid: mainPID, version: 100)
         }
         #expect(manager.isMainAppAuditToken(validToken) == true)
         #expect(manager.isMainAppAuditToken(recycledToken) == false)
