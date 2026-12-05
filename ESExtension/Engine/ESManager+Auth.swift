@@ -27,14 +27,8 @@ extension ESManager {
         let callerUID = audit_token_to_euid(token)
 
         let isValid = processIDLock.withLock { () -> Bool in
-            if let expectedPID = self.authenticatedMainAppPID, callerPID == expectedPID {
-                guard let expectedVersion = self.authenticatedMainAppPIDVersion else { return false }
-                return callerPIDVersion == expectedVersion
-            }
-            if let entry = self.authenticatedMainAppsByUID[callerUID] {
-                return callerPID == entry.pid && callerPIDVersion == entry.version
-            }
-            return false
+            guard let entry = self.authenticatedMainAppsByUID[callerUID] else { return false }
+            return callerPID == entry.pid && callerPIDVersion == entry.version
         }
         return isValid ? callerUID : nil
     }
@@ -43,13 +37,8 @@ extension ESManager {
         let targetUID = audit_token_to_euid(targetToken)
         let currentVersion = audit_token_to_pidversion(targetToken)
         return processIDLock.withLock {
-            if let authPID = self.authenticatedMainAppPID, targetPid == authPID {
-                return self.authenticatedMainAppPIDVersion.map { $0 == currentVersion } ?? true
-            }
-            if let entry = self.authenticatedMainAppsByUID[targetUID], targetPid == entry.pid {
-                return entry.version == currentVersion
-            }
-            return false
+            guard let entry = self.authenticatedMainAppsByUID[targetUID] else { return false }
+            return targetPid == entry.pid && entry.version == currentVersion
         }
     }
 }

@@ -100,11 +100,10 @@ extension ESManager {
         }
 
         let name = computeAppName(forExecPath: path)
-        if let rawMessage {
-            logOriginTrace(name: name, message: rawMessage)
-        }
-
         if isAllowedIncomingCall(signingID: signingID, path: path, uid: uid) {
+            if let rawMessage {
+                logOriginTrace(name: name, message: rawMessage)
+            }
             Logfile.endpointSecurity.notice(
                 """
                 [NotifyExec] Allowed incoming call execution for \(name, privacy: .public) \
@@ -124,6 +123,9 @@ extension ESManager {
             targetPid: targetPid
         )
         suspendAndNotifyBlockedProcess(notification: notification, targetPid: targetPid, token: token)
+        if let rawMessage {
+            logOriginTrace(name: name, message: rawMessage)
+        }
         return true
     }
 

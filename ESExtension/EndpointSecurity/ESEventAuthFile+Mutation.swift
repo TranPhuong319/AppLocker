@@ -30,35 +30,18 @@ extension ESManager {
 
     func evaluateAuthCreate(context: FileAuthEventContext, valve: ESSafetyValve) {
         let targetPath = context.primaryPath
-        let isAppBundle = isAppBundlePath(targetPath)
-        if !targetPath.isEmpty && !isAppBundle && isInsideProtectedFolder(targetPath) {
-            let filename = (targetPath as NSString).lastPathComponent
-            if filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.") {
-                // ES_EVENT_TYPE_AUTH_CREATE does not support caching per ESTypes/ESMessage.h.
-                _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
-                return
-            }
-        }
-        let isConfig = isProtectedConfigPath(targetPath)
-        let isProtected = isConfig || isInsideProtectedFolder(targetPath) || isAppBundle
-        guard isProtected else {
+        if isIgnorableFolderMetadata(targetPath) {
+            // ES_EVENT_TYPE_AUTH_CREATE does not support caching per ESTypes/ESMessage.h.
             _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
             return
         }
-        if isAuthorized(
-            processPID: context.processPID,
-            auditToken: context.processAuditToken,
-            targetPath: targetPath
-        ) {
-            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: false)
-            return
-        }
-        _ = valve.respond(ES_AUTH_RESULT_DENY, cache: false)
-        if isConfig {
-            logConfigTamperBlocked(context: context, action: "Write")
-        }
-        Logfile.endpointSecurity.warning(
-            "[AuthFile] SELF_PROT [CREATE] DENY (Unauthorized): (Process: \(context.signingID, privacy: .public))"
+        handleProtectedMutationAuth(
+            context: context,
+            valve: valve,
+            isTargetProtected: isProtectedTarget(targetPath),
+            isConfig: isProtectedConfigPath(targetPath),
+            cacheAllow: false,
+            operationName: "CREATE"
         )
     }
 
@@ -76,20 +59,15 @@ extension ESManager {
 
     func evaluateAuthUnlink(context: FileAuthEventContext, valve: ESSafetyValve) {
         let targetPath = context.primaryPath
-        if !targetPath.isEmpty && !isAppBundlePath(targetPath) && isInsideProtectedFolder(targetPath) {
-            let filename = (targetPath as NSString).lastPathComponent
-            if filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.") {
-                _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: true)
-                return
-            }
+        if isIgnorableFolderMetadata(targetPath) {
+            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: true)
+            return
         }
-        let isConfig = isProtectedConfigPath(targetPath)
-        let isProtected = isConfig || isInsideProtectedFolder(targetPath) || isAppBundlePath(targetPath)
         handleProtectedMutationAuth(
             context: context,
             valve: valve,
-            isTargetProtected: isProtected,
-            isConfig: isConfig,
+            isTargetProtected: isProtectedTarget(targetPath),
+            isConfig: isProtectedConfigPath(targetPath),
             operationName: "UNLINK"
         )
     }
@@ -123,7 +101,7 @@ extension ESManager {
         }
         let isConfig = isProtectedConfigPath(srcPath)
             || (dstPathForCheck.map { isProtectedConfigPath($0) } ?? false)
-        let srcIsProtected = isConfig || isInsideProtectedFolder(srcPath) || isAppBundlePath(srcPath)
+        let srcIsProtected = isProtectedTarget(srcPath)
         let dstIsProtected = isRenameDestinationProtected(context)
 
         guard srcIsProtected || dstIsProtected else {
@@ -164,14 +142,13 @@ extension ESManager {
 
     private func isRenameDestinationProtected(_ context: FileAuthEventContext) -> Bool {
         if !context.isRenameToNewPath {
-            guard let dstPath = context.secondaryPath else { return false }
-            return isProtectedConfigPath(dstPath) || isInsideProtectedFolder(dstPath) || isAppBundlePath(dstPath)
+            return context.secondaryPath.map { isProtectedTarget($0) } ?? false
         }
         guard let nameStr = context.renameNewFilename, let dirStr = context.renameNewDir else { return false }
         if isInsideProtectedFolder(dirStr) || isAppBundlePath(dirStr) { return true }
         let combined = (dirStr as NSString).appendingPathComponent(nameStr)
         let destPath = normalizeFirmlinkPath((combined as NSString).standardizingPath)
-        if isInsideProtectedFolder(destPath) || isProtectedConfigPath(destPath) || isAppBundlePath(destPath) {
+        if isProtectedTarget(destPath) {
             return true
         }
         return nameStr == "AppLocker.app" && normalizeFirmlinkPath(dirStr) == "/Applications"
@@ -203,13 +180,11 @@ extension ESManager {
         operationName: String
     ) {
         let targetPath = context.primaryPath
-        let isConfig = isProtectedConfigPath(targetPath)
-        let isProtected = isConfig || isInsideProtectedFolder(targetPath) || isAppBundlePath(targetPath)
         handleProtectedMutationAuth(
             context: context,
             valve: valve,
-            isTargetProtected: isProtected,
-            isConfig: isConfig,
+            isTargetProtected: isProtectedTarget(targetPath),
+            isConfig: isProtectedConfigPath(targetPath),
             operationName: operationName
         )
     }
@@ -221,10 +196,11 @@ extension ESManager {
         valve: ESSafetyValve,
         isTargetProtected: Bool,
         isConfig: Bool = false,
+        cacheAllow: Bool = true,
         operationName: String
     ) {
         guard isTargetProtected else {
-            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: true)
+            _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: cacheAllow)
             return
         }
         let procID = context.signingID
@@ -238,7 +214,6 @@ extension ESManager {
             if isConfig {
                 let action: String = switch operationName {
                 case "UNLINK": "Delete"
-                case "RENAME": "Rename"
                 case "TRUNCATE": "Truncate"
                 default: "Write"
                 }
@@ -285,8 +260,7 @@ extension ESManager {
         let file1 = context.primaryPath
         let file2 = context.secondaryPath ?? ""
         let isConfig = isProtectedConfigPath(file1) || isProtectedConfigPath(file2)
-        let isProtected = isConfig || isInsideProtectedFolder(file1) || isInsideProtectedFolder(file2) ||
-                          isAppBundlePath(file1) || isAppBundlePath(file2)
+        let isProtected = isProtectedTarget(file1) || isProtectedTarget(file2)
         handleProtectedMutationAuth(
             context: context,
             valve: valve,
@@ -310,9 +284,7 @@ extension ESManager {
 
     func evaluateAuthClone(context: FileAuthEventContext, valve: ESSafetyValve) {
         let isConfig = isProtectedConfigPath(context.primaryPath)
-        let isProtected = isConfig
-            || isInsideProtectedFolder(context.primaryPath)
-            || isAppBundlePath(context.primaryPath)
+        let isProtected = isProtectedTarget(context.primaryPath)
             || isAppBundlePath(context.secondaryPath ?? "")
         handleProtectedMutationAuth(
             context: context,
@@ -338,11 +310,7 @@ extension ESManager {
     func evaluateAuthLink(context: FileAuthEventContext, valve: ESSafetyValve) {
         let secondary = context.secondaryPath ?? ""
         let isConfig = isProtectedConfigPath(context.primaryPath) || isProtectedConfigPath(secondary)
-        let isProtected = isConfig
-            || isInsideProtectedFolder(context.primaryPath)
-            || isInsideProtectedFolder(secondary)
-            || isAppBundlePath(context.primaryPath)
-            || isAppBundlePath(secondary)
+        let isProtected = isProtectedTarget(context.primaryPath) || isProtectedTarget(secondary)
         handleProtectedMutationAuth(
             context: context,
             valve: valve,

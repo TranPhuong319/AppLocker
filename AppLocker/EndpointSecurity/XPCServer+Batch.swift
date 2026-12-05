@@ -13,11 +13,37 @@ import OSLog
 // MARK: - Batch Authentication & Notifications Extension
 
 extension AuthCoordinator {
+    var configuredAuthTimeoutSeconds: Int {
+        let configured = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
+        return configured > 0 ? configured : 30
+    }
+
+    @MainActor
+    func scheduleAuthWatchdog(
+        isStillActive: @escaping @MainActor (AuthCoordinator) -> Bool,
+        onTimeout: @escaping @MainActor (AuthCoordinator, Double) -> Void,
+        onForceFallback: @escaping @MainActor (AuthCoordinator) -> Void
+    ) {
+        authWatchdogTask?.cancel()
+        let timeoutSeconds = Double(configuredAuthTimeoutSeconds)
+        authWatchdogTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await self.dependencies.sleep(.seconds(timeoutSeconds))
+            guard !Task.isCancelled, isStillActive(self) else { return }
+            onTimeout(self, timeoutSeconds)
+            self.dependencies.cancelAuth()
+
+            // Safety fallback: If LAContext doesn't resume within 2 seconds, force rejection
+            try? await self.dependencies.sleep(.seconds(2))
+            guard !Task.isCancelled, isStillActive(self) else { return }
+            onForceFallback(self)
+        }
+    }
+
     @MainActor
     func startOrResetCountdownTimer() {
         countdownTask?.cancel()
-        let configuredSeconds = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
-        remainingSeconds = configuredSeconds > 0 ? configuredSeconds : 30
+        remainingSeconds = configuredAuthTimeoutSeconds
 
         let allPIDs = pendingApps.flatMap(\.pids)
         dependencies.refreshWatchdog(allPIDs)
@@ -101,30 +127,24 @@ extension AuthCoordinator {
 
     @MainActor
     private func startBatchAuthWatchdog(approvedPIDs: [pid_t], rejectedPIDs: [pid_t], sessionID: UUID) {
-        singleAppWatchdogTask?.cancel()
-        let configuredSeconds = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
-        let timeoutSeconds: Double = configuredSeconds > 0 ? Double(configuredSeconds) : 30.0
-
-        singleAppWatchdogTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            try? await self.dependencies.sleep(.seconds(timeoutSeconds))
-            guard !Task.isCancelled, self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
-            Logfile.appXPC.warning(
-                "[Auth] Batch auth watchdog timeout (\(timeoutSeconds)s) reached. Cancelling LAContext."
-            )
-            self.dependencies.cancelAuth()
-
-            try? await self.dependencies.sleep(.seconds(2))
-            guard !Task.isCancelled, self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
-            Logfile.appXPC.error("[Auth] Batch LAContext did not resume in time. Force rejecting batch PIDs.")
-            self.handleBatchAuthResult(
-                success: false,
-                approvedPIDs: approvedPIDs,
-                rejectedPIDs: rejectedPIDs,
-                sessionID: sessionID,
-                failureReason: AuthDecisionReason.timeout.rawValue
-            )
-        }
+        scheduleAuthWatchdog(
+            isStillActive: { $0.isAuthenticatingBatch && $0.activeBatchSessionID == sessionID },
+            onTimeout: { _, timeoutSeconds in
+                Logfile.appXPC.warning(
+                    "[Auth] Batch auth watchdog timeout (\(timeoutSeconds)s) reached. Cancelling LAContext."
+                )
+            },
+            onForceFallback: { coordinator in
+                Logfile.appXPC.error("[Auth] Batch LAContext did not resume in time. Force rejecting batch PIDs.")
+                coordinator.handleBatchAuthResult(
+                    success: false,
+                    approvedPIDs: approvedPIDs,
+                    rejectedPIDs: rejectedPIDs,
+                    sessionID: sessionID,
+                    failureReason: AuthDecisionReason.timeout.rawValue
+                )
+            }
+        )
     }
 
     @MainActor
@@ -136,8 +156,8 @@ extension AuthCoordinator {
         failureReason: String = AuthDecisionReason.userCancel.rawValue
     ) {
         guard self.isAuthenticatingBatch, self.activeBatchSessionID == sessionID else { return }
-        singleAppWatchdogTask?.cancel()
-        singleAppWatchdogTask = nil
+        authWatchdogTask?.cancel()
+        authWatchdogTask = nil
         activeBatchSessionID = nil
 
         if !success && isRestartingBatchWithNewApps {
@@ -250,8 +270,8 @@ extension AuthCoordinator {
     @MainActor
     func handleCancel(reason: String = AuthDecisionReason.userCancel.rawValue) {
         stopCountdownTimer()
-        singleAppWatchdogTask?.cancel()
-        singleAppWatchdogTask = nil
+        authWatchdogTask?.cancel()
+        authWatchdogTask = nil
         batchReAuthTask?.cancel()
         batchReAuthTask = nil
         activeBatchSessionID = nil

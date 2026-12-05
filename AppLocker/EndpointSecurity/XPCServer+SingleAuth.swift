@@ -42,48 +42,36 @@ extension AuthCoordinator {
 
     @MainActor
     private func startSingleAppWatchdog(for app: PendingAppItem) {
-        singleAppWatchdogTask?.cancel()
-        let configuredSeconds = dependencies.userDefaults.integer(forKey: "batchAuthCountdownSeconds")
-        let timeoutSeconds: Double = configuredSeconds > 0 ? Double(configuredSeconds) : 30.0
-
-        singleAppWatchdogTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            try? await self.dependencies.sleep(.seconds(timeoutSeconds))
-            guard !Task.isCancelled,
-                  self.isAuthenticatingSingleApp,
-                  self.pendingApps.contains(where: { $0.id == app.id }) else {
-                return
+        scheduleAuthWatchdog(
+            isStillActive: { coordinator in
+                coordinator.isAuthenticatingSingleApp
+                    && coordinator.pendingApps.contains(where: { $0.id == app.id })
+            },
+            onTimeout: { coordinator, timeoutSeconds in
+                let currentApp = coordinator.pendingApps.first(where: { $0.id == app.id }) ?? app
+                Logfile.appXPC.warning(
+                    """
+                    [Auth] Single app watchdog timeout (\(timeoutSeconds)s) reached for \
+                    \(currentApp.name, privacy: .public) (PIDs \(currentApp.pids, privacy: .public)). \
+                    Cancelling LAContext to release suspended process.
+                    """
+                )
+            },
+            onForceFallback: { coordinator in
+                let fallbackApp = coordinator.pendingApps.first(where: { $0.id == app.id }) ?? app
+                Logfile.appXPC.error(
+                    "[Auth] LAContext did not resume continuation in time. Force rejecting PIDs: \(fallbackApp.pids)"
+                )
+                coordinator.handleSingleAppAuthResult(app: fallbackApp, success: false, error: nil)
             }
-            let currentApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
-            Logfile.appXPC.warning(
-                """
-                [Auth] Single app watchdog timeout (\(timeoutSeconds)s) reached for \
-                \(currentApp.name, privacy: .public) (PIDs \(currentApp.pids, privacy: .public)). \
-                Cancelling LAContext to release suspended process.
-                """
-            )
-            self.dependencies.cancelAuth()
-
-            // Safety fallback: If LAContext doesn't resume within 2 seconds, force rejection
-            try? await self.dependencies.sleep(.seconds(2))
-            guard !Task.isCancelled,
-                  self.isAuthenticatingSingleApp,
-                  self.pendingApps.contains(where: { $0.id == app.id }) else {
-                return
-            }
-            let fallbackApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
-            Logfile.appXPC.error(
-                "[Auth] LAContext did not resume continuation in time. Force rejecting PIDs: \(fallbackApp.pids)"
-            )
-            self.handleSingleAppAuthResult(app: fallbackApp, success: false, error: nil)
-        }
+        )
     }
 
     @MainActor
     private func handleSingleAppAuthResult(app: PendingAppItem, success: Bool, error: Error? = nil) {
         if self.isUpgradingToBatch {
-            self.singleAppWatchdogTask?.cancel()
-            self.singleAppWatchdogTask = nil
+            self.authWatchdogTask?.cancel()
+            self.authWatchdogTask = nil
             self.phase = .idle
             handleBatchUpgradeAuthResult(app: app, success: success)
             return
@@ -96,8 +84,8 @@ extension AuthCoordinator {
             return
         }
 
-        self.singleAppWatchdogTask?.cancel()
-        self.singleAppWatchdogTask = nil
+        self.authWatchdogTask?.cancel()
+        self.authWatchdogTask = nil
         self.phase = .idle
 
         self.pendingApps.removeAll { $0.id == app.id }
@@ -164,9 +152,6 @@ extension AuthCoordinator {
 
     @MainActor
     private func handleBatchUpgradeAuthResult(app: PendingAppItem, success: Bool) {
-        self.phase = .idle
-        self.singleAppWatchdogTask?.cancel()
-        self.singleAppWatchdogTask = nil
         let currentApp = self.pendingApps.first(where: { $0.id == app.id }) ?? app
         if success {
             self.lastAuthTimestampsByPath[currentApp.path] = Date()

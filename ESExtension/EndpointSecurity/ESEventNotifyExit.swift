@@ -57,14 +57,6 @@ extension ESManager {
 
     private func handleMainAppExit(pid: pid_t, uid: uid_t, exitStat: Int32) {
         processIDLock.withLock {
-            if self.authenticatedMainAppPID == pid {
-                self.authenticatedMainAppPID = nil
-                self.authenticatedMainAppPIDVersion = nil
-            }
-            if self.lastKnownMainAppPID == pid {
-                self.lastKnownMainAppPID = nil
-                self.lastKnownMainAppPIDVersion = nil
-            }
             for uidKey in authenticatedMainAppsByUID.keys where authenticatedMainAppsByUID[uidKey]?.pid == pid {
                 authenticatedMainAppsByUID.removeValue(forKey: uidKey)
             }
@@ -106,7 +98,6 @@ extension ESManager {
 
             let isAppRunning = self.processIDLock.withLock {
                 self.authenticatedMainAppsByUID[userUID] != nil
-                    || (self.authenticatedMainAppsByUID.isEmpty && self.authenticatedMainAppPID != nil)
             }
             if isAppRunning {
                 Logfile.endpointSecurity.info("[Guardian] Main App recovered via launchd. Watchdog cancelled.")

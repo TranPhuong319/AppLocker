@@ -80,10 +80,6 @@ final class ESManager: NSObject, @unchecked Sendable {
     var listener: NSXPCListener?
     var activeConnections: [XPCConn] = []
     var authenticatedConnections: Set<ObjectIdentifier> = []
-    var authenticatedMainAppPID: pid_t?
-    var authenticatedMainAppPIDVersion: Int32?
-    var lastKnownMainAppPID: pid_t?
-    var lastKnownMainAppPIDVersion: Int32?
     var authenticatedMainAppsByUID: [uid_t: (pid: pid_t, version: Int32)] = [:]
     var lastKnownMainAppsByUID: [uid_t: (pid: pid_t, version: Int32)] = [:]
     var activeUserUID: uid_t?
@@ -201,10 +197,6 @@ final class ESManager: NSObject, @unchecked Sendable {
         let pidVersion = audit_token_to_pidversion(auditToken)
         let userUID = audit_token_to_euid(auditToken)
         processIDLock.withLock {
-            self.authenticatedMainAppPID = processID
-            self.authenticatedMainAppPIDVersion = pidVersion
-            self.lastKnownMainAppPID = processID
-            self.lastKnownMainAppPIDVersion = pidVersion
             self.authenticatedMainAppsByUID[userUID] = (pid: processID, version: pidVersion)
             self.lastKnownMainAppsByUID[userUID] = (pid: processID, version: pidVersion)
         }
@@ -300,14 +292,8 @@ extension ESManager {
         let processVersion = audit_token_to_pidversion(token)
         let processUID = audit_token_to_euid(token)
         return processIDLock.withLock {
-            if let authPID = authenticatedMainAppPID, processPid == authPID {
-                return authenticatedMainAppPIDVersion.map { $0 == processVersion } ?? true
-            }
             if let entry = authenticatedMainAppsByUID[processUID], processPid == entry.pid {
                 return entry.version == processVersion
-            }
-            if let lastPID = lastKnownMainAppPID, processPid == lastPID {
-                return lastKnownMainAppPIDVersion.map { $0 == processVersion } ?? true
             }
             if let lastEntry = lastKnownMainAppsByUID[processUID], processPid == lastEntry.pid {
                 return lastEntry.version == processVersion

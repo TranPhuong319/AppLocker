@@ -146,6 +146,18 @@ extension ESManager {
         }
     }
 
+    func isIgnorableFolderMetadata(_ path: String) -> Bool {
+        guard !path.isEmpty, !isAppBundlePath(path), isInsideProtectedFolder(path) else {
+            return false
+        }
+        let filename = (path as NSString).lastPathComponent
+        return filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.")
+    }
+
+    func isProtectedTarget(_ path: String) -> Bool {
+        isProtectedConfigPath(path) || isInsideProtectedFolder(path) || isAppBundlePath(path)
+    }
+
     func isWriteIntent(_ fflag: Int32) -> Bool {
         let fWrite = Int32(0x00000002)
         let modifyBits = Int32(O_CREAT) | Int32(O_TRUNC) | Int32(O_APPEND)
@@ -198,8 +210,7 @@ extension ESManager {
 
     private func handleProtectedFolderAuthOpen(context: FileAuthEventContext, valve: ESSafetyValve) {
         let path = context.primaryPath
-        let filename = (path as NSString).lastPathComponent
-        if filename == ".DS_Store" || filename == ".localized" || filename.hasPrefix(".com.apple.") {
+        if isIgnorableFolderMetadata(path) {
             _ = valve.respond(ES_AUTH_RESULT_ALLOW, cache: true)
             return
         }
