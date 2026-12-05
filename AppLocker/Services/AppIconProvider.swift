@@ -88,33 +88,6 @@ final class AppIconProvider {
         return image
     }
 
-    func icon(for path: String, size: CGFloat = 32) -> NSImage {
-        let appBundlePath = Self.resolveAppBundlePath(from: path)
-        let key = "\(appBundlePath)_\(Int(size))" as NSString
-
-        if let cachedIcon = cache.object(forKey: key) {
-            return cachedIcon
-        }
-
-        guard FileManager.default.fileExists(atPath: appBundlePath) else {
-            return defaultPlaceholder(size: size)
-        }
-
-        let rawIcon = NSWorkspace.shared.icon(forFile: appBundlePath)
-        rawIcon.size = NSSize(width: 64, height: 64)
-        let rasterized: NSImage
-        if let cgImage = Self.rasterizeToCGImage(image: rawIcon, targetSize: size) {
-            rasterized = NSImage(cgImage: cgImage, size: NSSize(width: size, height: size))
-        } else {
-            rasterized = rawIcon
-        }
-
-        let pixelSize = max(Int(size * 2.0), 1)
-        let cost = pixelSize * pixelSize * 4
-        cache.setObject(rasterized, forKey: key, cost: cost)
-        return rasterized
-    }
-
     func invalidateIcon(for path: String) {
         let appBundlePath = Self.resolveAppBundlePath(from: path)
         for size in [16, 24, 32, 36, 48, 64] {

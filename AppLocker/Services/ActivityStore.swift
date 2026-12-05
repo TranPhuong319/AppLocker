@@ -49,7 +49,7 @@ final class ActivityStore {
         logQuery: (@Sendable (Date, Bool) async throws -> [AppLogEntry])? = nil
     ) {
         self.selectedTimeRange = timeRange
-        self.polling = LogPollingCoordinator(logTag: "ActivityStore", pollInterval: pollInterval)
+        self.polling = LogPollingCoordinator(pollInterval: pollInterval)
         self.logQuery = logQuery
     }
 
@@ -162,6 +162,7 @@ final class ActivityStore {
             }
             await self.applyFilters()
         } catch {
+            guard !Task.isCancelled else { return }
             Logfile.app.error("[ActivityStore] Polling failed: \(error.localizedDescription, privacy: .public)")
         }
     }

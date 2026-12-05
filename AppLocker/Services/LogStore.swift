@@ -15,7 +15,6 @@ import Observation
 final class LogPollingCoordinator {
     private enum PollingState { case stopped, running, paused }
 
-    private let logTag: String
     private let pollInterval: Duration
     private var state: PollingState = .stopped
     private var onPollTick: (@MainActor () async -> Void)?
@@ -23,8 +22,7 @@ final class LogPollingCoordinator {
     private var fetchTask: Task<Void, Never>?
     private var filterTask: Task<Void, Never>?
 
-    init(logTag: String, pollInterval: Duration = .seconds(3)) {
-        self.logTag = logTag
+    init(pollInterval: Duration = .seconds(3)) {
         self.pollInterval = pollInterval
     }
 
@@ -77,27 +75,18 @@ final class LogPollingCoordinator {
                 await self.onPollTick?()
             }
             while let self, !Task.isCancelled {
-                guard await self.sleep(for: interval, reason: "Polling sleep interrupted"),
+                guard await self.sleep(for: interval),
                       !Task.isCancelled else { break }
                 await self.onPollTick?()
             }
         }
     }
 
-    private func sleep(for duration: Duration, reason: String) async -> Bool {
+    private func sleep(for duration: Duration) async -> Bool {
         do {
             try await Task.sleep(for: duration)
             return !Task.isCancelled
-        } catch is CancellationError {
-            return false
         } catch {
-            let tag = logTag
-            Logfile.app.warning(
-                """
-                [\(tag, privacy: .public)] \(reason, privacy: .public): \
-                \(error.localizedDescription, privacy: .public)
-                """
-            )
             return false
         }
     }
@@ -117,10 +106,7 @@ final class LogPollingCoordinator {
         filterTask = Task { [weak self] in
             if debounceMs > 0 {
                 guard let self,
-                      await self.sleep(
-                          for: .milliseconds(debounceMs),
-                          reason: "Debounce sleep interrupted"
-                      ) else {
+                      await self.sleep(for: .milliseconds(debounceMs)) else {
                     return
                 }
             }
@@ -175,7 +161,7 @@ final class LogStore {
         self.selectedTimeRange = timeRange
         self.selectedSubsystem = subsystem
         self.selectedLevel = level
-        self.polling = LogPollingCoordinator(logTag: "LogStore", pollInterval: pollInterval)
+        self.polling = LogPollingCoordinator(pollInterval: pollInterval)
         self.logQuery = logQuery
     }
 
@@ -249,10 +235,6 @@ final class LogStore {
         return ([header] + lines).joined(separator: "\n")
     }
 
-    func groupedEntries(within windowSeconds: TimeInterval = 1.0) -> [GroupedLogEntry] {
-        Self.groupEntries(filteredEntries, within: windowSeconds)
-    }
-
     private struct LogGroupKey: Hashable {
         let subsystem: String
         let category: String
@@ -309,6 +291,7 @@ final class LogStore {
             }
             await self.applyFilters()
         } catch {
+            guard !Task.isCancelled else { return }
             Logfile.app.error("[LogStore] Polling failed: \(error.localizedDescription, privacy: .public)")
         }
     }
