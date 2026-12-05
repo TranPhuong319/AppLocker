@@ -42,7 +42,7 @@ struct GuardianExitAndAuthTests {
         ))
 
         #expect(manager.isPendingVerification(pid: pendingPID) == false)
-        try await waitAsync { sink.exitedPIDs.contains(pendingPID) }
+        try await TestSupport.waitUntil { sink.exitedPIDs.contains(pendingPID) }
         #expect(sink.exitedPIDs.contains(pendingPID))
     }
 
@@ -54,17 +54,16 @@ struct GuardianExitAndAuthTests {
         manager.guardianAgentRestarter = { _ in restartCount.withLock { $0 += 1 } }
         manager.stateLock.withLock { manager.activeUserUID = 501 }
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = 9001
-            manager.authenticatedMainAppPIDVersion = 7
-            manager.lastKnownMainAppPID = 9001
+            manager.authenticatedMainAppsByUID[501] = (pid: 9001, version: 7)
+            manager.lastKnownMainAppsByUID[501] = (pid: 9001, version: 7)
         }
 
         manager.evaluateNotifyExit(context: ExitEventContext(
             exitingPID: 9001, exitingUID: 501, isMainApp: true, exitStat: 0
         ))
         try await Task.sleep(for: .milliseconds(50))
-        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppPID } == nil)
-        #expect(manager.processIDLock.withLock { manager.lastKnownMainAppPID } == nil)
+        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[501] == nil })
+        #expect(manager.processIDLock.withLock { manager.lastKnownMainAppsByUID[501] == nil })
         #expect(restartCount.withLock { $0 } == 0)
     }
 
@@ -76,20 +75,20 @@ struct GuardianExitAndAuthTests {
         manager.guardianAgentRestarter = { uid in restartedUIDs.withLock { $0.append(uid) } }
         manager.stateLock.withLock { manager.activeUserUID = 501 }
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = 9002
-            manager.lastKnownMainAppPID = 9002
+            manager.authenticatedMainAppsByUID[501] = (pid: 9002, version: 1)
+            manager.lastKnownMainAppsByUID[501] = (pid: 9002, version: 1)
         }
         manager.evaluateNotifyExit(context: ExitEventContext(
             exitingPID: 9002, exitingUID: 501, isMainApp: true, exitStat: 9
         ))
-        try await waitAsync { !restartedUIDs.withLock { $0.isEmpty } }
+        try await TestSupport.waitUntil { !restartedUIDs.withLock { $0.isEmpty } }
         #expect(restartedUIDs.withLock { $0 } == [501])
 
-        manager.processIDLock.withLock { manager.authenticatedMainAppPID = 9003 }
+        manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[501] = (pid: 9003, version: 1) }
         manager.evaluateNotifyExit(context: ExitEventContext(
             exitingPID: 9003, exitingUID: 501, isMainApp: true, exitStat: 9
         ))
-        manager.processIDLock.withLock { manager.authenticatedMainAppPID = 9004 }
+        manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[501] = (pid: 9004, version: 2) }
         try await Task.sleep(for: .milliseconds(60))
         #expect(restartedUIDs.withLock { $0 } == [501])
     }
@@ -111,9 +110,12 @@ struct GuardianExitAndAuthTests {
         #expect(EndpointSecurityTestSupport.callAllowConfigAccess(proxy: proxy, pid: getpid()) == true)
 
         // Simulate PID-recycling / unauthenticated connection before invoking ESManager+Auth methods
-        let savedVersion = manager.processIDLock.withLock { () -> Int32? in
-            let current = manager.authenticatedMainAppPIDVersion
-            manager.authenticatedMainAppPIDVersion = (current ?? 0) &+ 1
+        let uid = getuid()
+        let savedEntry = manager.processIDLock.withLock { () -> (pid: pid_t, version: Int32)? in
+            let current = manager.authenticatedMainAppsByUID[uid]
+            if let current {
+                manager.authenticatedMainAppsByUID[uid] = (pid: current.pid, version: current.version &+ 1)
+            }
             return current
         }
         proxy.updateIncomingCallRingingState(true)
@@ -121,7 +123,7 @@ struct GuardianExitAndAuthTests {
         try await Task.sleep(for: .milliseconds(30))
         #expect(manager.stateLock.withLock { manager.isIncomingCallActive } == false)
 
-        manager.processIDLock.withLock { manager.authenticatedMainAppPIDVersion = savedVersion }
+        manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[uid] = savedEntry }
         let token = try #require(ESManager.auditToken(for: getpid()))
         let staleTime = ContinuousClock.now - .seconds(60)
         manager.pendingPIDLock.withLock {
@@ -136,7 +138,7 @@ struct GuardianExitAndAuthTests {
         }
 
         proxy.refreshPendingWatchdog(pids: [5555, 0, -1])
-        try await waitAsync {
+        try await TestSupport.waitUntil {
             let updated = manager.pendingPIDLock.withLock { manager.pendingVerificationProcesses[5555]?.registeredAt }
             return updated.map { $0 > staleTime } ?? false
         }
@@ -163,19 +165,19 @@ struct ESXPCClientRequestsTests {
         let client = makeClient(endpoint: endpoint, isInstalled: true) { connected.withLock { $0 = true } }
         defer { client.disconnect() }
         client.connect()
-        try await waitAsync { connected.withLock { $0 } }
+        try await TestSupport.waitUntil { connected.withLock { $0 } }
 
         let accessResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         client.allowConfigAccess(getpid()) { result in accessResult.withLock { $0 = result } }
-        try await waitAsync { accessResult.withLock { $0 != nil } }
+        try await TestSupport.waitUntil { accessResult.withLock { $0 != nil } }
         #expect(accessResult.withLock { $0 } == true)
 
         client.updateLanguage("vi")
-        try await waitAsync { manager.stateLock.withLock { manager.rawCurrentLanguage == "vi" } }
+        try await TestSupport.waitUntil { manager.stateLock.withLock { manager.rawCurrentLanguage == "vi" } }
 
         let batchResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         client.processPendingApps(approvedPIDs: [], rejectedPIDs: []) { res in batchResult.withLock { $0 = res } }
-        try await waitAsync { batchResult.withLock { $0 != nil } }
+        try await TestSupport.waitUntil { batchResult.withLock { $0 != nil } }
         #expect(batchResult.withLock { $0 } == true)
     }
 
@@ -234,16 +236,10 @@ struct LockESSelfHealingTests {
     @Test("updateCDHashIfNeeded and applyHealedCDHashes normalize and persist only on real changes")
     @MainActor
     func updateAndApplyHealedCDHashes() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerHealTest-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-        let suiteName = "com.TranPhuong319.HealTest.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let env = try IsolatedStateEnv.make(prefix: "HealTest")
+        defer { env.cleanup() }
 
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: 501)
-        let lockES = LockES(configStore: store)
+        let lockES = env.manager
         let appPath = "/Applications/Demo.app"
         lockES.lockedApps[appPath] = LockedAppConfig(
             bundleID: "com.demo", path: appPath, name: "Demo", cdhash: "aaaa"
@@ -254,10 +250,13 @@ struct LockESSelfHealingTests {
         #expect(lockES.lockedApps[appPath]?.cdhash == "aaaa")
         lockES.updateCDHashIfNeeded(for: appPath, cdhash: "  BBBB1234 \n")
         #expect(lockES.lockedApps[appPath]?.cdhash == "bbbb1234")
-        #expect(store.load().apps[appPath]?.cdhash == "bbbb1234")
+        #expect(env.configStore.load().apps[appPath]?.cdhash == "bbbb1234")
+        lockES.updateCDHashIfNeeded(for: "/Applications/Demo.app/Contents/MacOS/Demo", cdhash: "DDDD9999")
+        #expect(lockES.lockedApps[appPath]?.cdhash == "dddd9999")
+        #expect(env.configStore.load().apps[appPath]?.cdhash == "dddd9999")
         lockES.applyHealedCDHashes([appPath: "cccc5678"])
         #expect(lockES.lockedApps[appPath]?.cdhash == "cccc5678")
-        #expect(store.load().apps[appPath]?.cdhash == "cccc5678")
+        #expect(env.configStore.load().apps[appPath]?.cdhash == "cccc5678")
     }
 
     @Test("detectStaleCDHash and handleInstalledAppsChanged heal outdated bundle hash on disk")
@@ -315,7 +314,7 @@ struct ActivityAndLogStoreStateTests {
             batchBox.withLock { $0 }.filter { strictlyAfter ? $0.date > since : $0.date >= since }
         }
         store.reload()
-        try await waitMain { !store.isLoading }
+        try await TestSupport.waitUntilMain { !store.isLoading }
         #expect(store.items.count == 1 && store.items.first?.targetAppName == "Safari")
         store.clearLogs()
         #expect(store.items.isEmpty)
@@ -334,7 +333,7 @@ struct ActivityAndLogStoreStateTests {
         #expect(store.rawItems.count == 2_000)
 
         store.searchText = "App2005"
-        try await waitMain { store.items.count == 1 }
+        try await TestSupport.waitUntilMain { store.items.count == 1 }
         #expect(store.items.first?.targetAppName == "App2005")
         store.stopPolling()
     }
@@ -357,16 +356,16 @@ struct ActivityAndLogStoreStateTests {
             entriesBox.withLock { $0 }.filter { strictlyAfter ? $0.date > since : $0.date >= since }
         }
         store.reload()
-        try await waitMain { !store.isLoading }
+        try await TestSupport.waitUntilMain { !store.isLoading }
         #expect(store.filteredEntries.count == 2)
 
         store.selectedSubsystem = .esExtension
-        try await waitMain { store.filteredEntries.count == 1 }
+        try await TestSupport.waitUntilMain { store.filteredEntries.count == 1 }
         #expect(store.filteredEntries.first?.category == "EndpointSecurity")
 
         store.selectedSubsystem = .all
         store.selectedLevel = .error
-        try await waitMain { store.filteredEntries.first?.message == "Policy write denied" }
+        try await TestSupport.waitUntilMain { store.filteredEntries.first?.message == "Policy write denied" }
         #expect(store.filteredEntries.count == 1)
         #expect(store.filteredEntries.first?.message == "Policy write denied")
 
@@ -385,15 +384,4 @@ struct ActivityAndLogStoreStateTests {
         #expect(store.entries.count == 2_000)
         store.stopPolling()
     }
-
-    @MainActor
-    private func waitMain(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !condition() && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-    }
-}
-
-private func waitAsync(condition: @Sendable () async -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(2)
-    while !(await condition()) && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
 }

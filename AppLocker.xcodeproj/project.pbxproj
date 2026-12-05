@@ -49,6 +49,8 @@
 		E0C1900630B0000100E22661 /* AppState+MissingApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD77072F59E36600D46B31 /* AppState+MissingApps.swift */; };
 		E0C1900730B0000100E22661 /* AppState+AppPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD77032F59E36600D46B31 /* AppState+AppPicker.swift */; };
 		E0C1900830B0000100E22661 /* LogSelectionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A9143E309B725900E22661 /* LogSelectionManager.swift */; };
+		E0C20F4930C2FFCB0039DEBB /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C20F4830C2FFCA0039DEBB /* TestSupport.swift */; };
+		E0C20F4B30C2FFCB0039DEBB /* AppIconProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0C20F4A30C2FFCB0039DEBB /* AppIconProviderTests.swift */; };
 		E0CF511E30BE5E95003E0E63 /* TouchBarStateSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */; };
 		E0CF511F30BE5E95003E0E63 /* TouchBarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD75A32F59E36600D46B31 /* TouchBarManager.swift */; };
 		E0CF512030BE5E95003E0E63 /* TouchBarItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0FD75A32F59E36600D46B32 /* TouchBarItems.swift */; };
@@ -288,6 +290,8 @@
 		E0B1800430A0000100E22661 /* AppUpdaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdaterTests.swift; sourceTree = "<group>"; };
 		E0B42FFD30BAC15200044846 /* ResilienceAndStoreCoverageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResilienceAndStoreCoverageTests.swift; sourceTree = "<group>"; };
 		E0C1900130B0000100E22661 /* PresentationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationStateTests.swift; sourceTree = "<group>"; };
+		E0C20F4830C2FFCA0039DEBB /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
+		E0C20F4A30C2FFCB0039DEBB /* AppIconProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconProviderTests.swift; sourceTree = "<group>"; };
 		E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchBarStateSyncTests.swift; sourceTree = "<group>"; };
 		E0D1900130C0000100E22661 /* AppDirectoryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDirectoryPolicy.swift; sourceTree = "<group>"; };
 		E0D1900430C0000100E22661 /* AppDirectoryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDirectoryPolicyTests.swift; sourceTree = "<group>"; };
@@ -961,6 +965,8 @@
 				E0CF511D30BE5E94003E0E63 /* TouchBarStateSyncTests.swift */,
 				E06E451630BFBD3B00B059A4 /* SecurityAuditPoCTests.swift */,
 				E0A668E530C0825A00838F9F /* WindowManagerTests.swift */,
+				E0C20F4830C2FFCA0039DEBB /* TestSupport.swift */,
+				E0C20F4A30C2FFCB0039DEBB /* AppIconProviderTests.swift */,
 			);
 			path = AppLockerTests;
 			sourceTree = "<group>";
@@ -1334,6 +1340,7 @@
 				E0B1800330A0000100E22661 /* UpdatePolicy.swift in Sources */,
 				E0B1800530A0000100E22661 /* AppUpdaterTests.swift in Sources */,
 				E0C1900230B0000100E22661 /* PresentationStateTests.swift in Sources */,
+				E0C20F4930C2FFCB0039DEBB /* TestSupport.swift in Sources */,
 				E0C1900330B0000100E22661 /* AppState.swift in Sources */,
 				E06543EA30B7492A00C8F40E /* ESXPCClientReconnectTests.swift in Sources */,
 				E0CF511E30BE5E95003E0E63 /* TouchBarStateSyncTests.swift in Sources */,
@@ -1363,6 +1370,7 @@
 				E0FDB0252F59E37C00D46B01 /* ESEventNotifyExec+Policy.swift in Sources */,
 				E0FD90252F59E37C00D46B31 /* ESEventAuthSignal.swift in Sources */,
 				E0FD90262F59E37C00D46B31 /* ESManager.swift in Sources */,
+				E0C20F4B30C2FFCB0039DEBB /* AppIconProviderTests.swift in Sources */,
 				E0FD90272F59E37C00D46B31 /* ESManager+Auth.swift in Sources */,
 				E0FD90282F59E37C00D46B31 /* ESManager+Config.swift in Sources */,
 				E0FD90292F59E37C00D46B31 /* ESClientObject.swift in Sources */,

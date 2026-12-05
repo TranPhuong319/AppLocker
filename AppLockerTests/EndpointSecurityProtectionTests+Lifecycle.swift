@@ -187,8 +187,7 @@ extension EndpointSecurityProtectionTests {
         let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
 
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainAppPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[audit_token_to_euid(token)] = (pid: mainAppPID, version: 100)
         }
 
         for hostileSig in [SIGKILL, SIGSTOP, SIGTERM, SIGQUIT, SIGHUP, SIGINT] {
@@ -215,8 +214,7 @@ extension EndpointSecurityProtectionTests {
         let mainAppPID: pid_t = 3096
         let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainAppPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[audit_token_to_euid(token)] = (pid: mainAppPID, version: 100)
         }
 
         let (valve, responder) = EndpointSecurityTestSupport.makeTestValve(
@@ -255,8 +253,7 @@ extension EndpointSecurityProtectionTests {
         let mainAppPID: pid_t = 3096
         let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainAppPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[audit_token_to_euid(token)] = (pid: mainAppPID, version: 100)
         }
 
         let (valve, responder) = EndpointSecurityTestSupport.makeTestValve(
@@ -276,8 +273,7 @@ extension EndpointSecurityProtectionTests {
         let mainAppPID: pid_t = 3096
         let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainAppPID
-            manager.authenticatedMainAppPIDVersion = 100
+            manager.authenticatedMainAppsByUID[audit_token_to_euid(token)] = (pid: mainAppPID, version: 100)
         }
 
         for (sender, sig) in [(mainAppPID, SIGTERM), (9999, 0), (9999, SIGCHLD)] {
@@ -297,10 +293,10 @@ extension EndpointSecurityProtectionTests {
         let manager = ESManager(isTesting: true)
         let mainAppPID: pid_t = 3096
         let token = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 100)
+        let uid = audit_token_to_euid(token)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainAppPID
-            manager.authenticatedMainAppPIDVersion = 100
-            manager.lastKnownMainAppPID = mainAppPID
+            manager.authenticatedMainAppsByUID[uid] = (pid: mainAppPID, version: 100)
+            manager.lastKnownMainAppsByUID[uid] = (pid: mainAppPID, version: 100)
         }
 
         let recycledMainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainAppPID, pidversion: 101)
@@ -328,10 +324,10 @@ extension EndpointSecurityProtectionTests {
         let (mainPID, pendingPID): (pid_t, pid_t) = (3096, 7777)
         let mainToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: mainPID, pidversion: Int32.max)
         let pendingToken = EndpointSecurityTestSupport.makeSyntheticAuditToken(pid: pendingPID, pidversion: 42)
+        let mainUID = audit_token_to_euid(mainToken)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = mainPID
-            manager.authenticatedMainAppPIDVersion = Int32.max
-            manager.lastKnownMainAppPID = mainPID
+            manager.authenticatedMainAppsByUID[mainUID] = (pid: mainPID, version: Int32.max)
+            manager.lastKnownMainAppsByUID[mainUID] = (pid: mainPID, version: Int32.max)
         }
         let notif = ESManager.BlockedNotification(
             name: "Safari", path: "/Applications/Safari.app", cdhash: "aa",
@@ -356,7 +352,7 @@ extension EndpointSecurityProtectionTests {
             }
         }
 
-        manager.processIDLock.withLock { manager.authenticatedMainAppPID = nil }
+        manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[mainUID] = nil }
         let (recycledValve, recycledResp) = EndpointSecurityTestSupport.makeTestValve(
             eventType: ES_EVENT_TYPE_AUTH_SIGNAL
         )

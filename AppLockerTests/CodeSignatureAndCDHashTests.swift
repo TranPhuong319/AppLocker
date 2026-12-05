@@ -348,9 +348,12 @@ struct AdversarialSecurityMatrixTests {
             try? FileManager.default.removeItem(at: sleepTempDir)
         }
         let tokenUIDA = try #require(ESManager.auditToken(for: authPID))
+        let resolvedUID = audit_token_to_euid(tokenUIDA)
         manager.processIDLock.withLock {
-            manager.authenticatedMainAppPID = authPID
-            manager.authenticatedMainAppPIDVersion = audit_token_to_pidversion(tokenUIDA)
+            manager.authenticatedMainAppsByUID[resolvedUID] = (
+                pid: authPID,
+                version: audit_token_to_pidversion(tokenUIDA)
+            )
         }
 
         let ownWriteCtx = FileAuthEventContext(

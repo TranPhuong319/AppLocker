@@ -161,63 +161,7 @@ struct ActivityAndLogStoreTests {
         #expect(grouped[2].targetAppName == "Safari")
     }
 
-    // MARK: - LogStore Filtering & Export Tests
-
-    @Test("LogStore multi-dimensional filtering by subsystem, level, search, and time")
-    @MainActor
-    func logStoreFilteringCapabilities() {
-        let store = LogStore()
-        let now = Date()
-
-        let entry1 = AppLogEntry(
-            date: now.addingTimeInterval(-10),
-            subsystem: "com.TranPhuong319.AppLocker",
-            category: "UI",
-            level: .info,
-            message: "User opened Settings window"
-        )
-        let entry2 = AppLogEntry(
-            date: now.addingTimeInterval(-20),
-            subsystem: "com.TranPhuong319.AppLocker",
-            category: "Policy",
-            level: .error,
-            message: "Failed to persist configuration file"
-        )
-        let entry3 = AppLogEntry(
-            date: now.addingTimeInterval(-30),
-            subsystem: "com.TranPhuong319.AppLocker.ESExtension",
-            category: "EndpointSecurity",
-            level: .notice,
-            message: "Blocked untrusted execution: com.bad.app"
-        )
-
-        store.entries = [entry1, entry2, entry3]
-
-        // 1. Filter by Main App subsystem only
-        store.selectedSubsystem = .mainApp
-        store.selectedLevel = .all
-        store.searchText = ""
-        let mainAppLogs = store.entries.filter { entry in
-            guard let prefix = store.selectedSubsystem.subsystemPrefix else { return true }
-            return entry.subsystem == prefix
-        }
-        #expect(mainAppLogs.count == 2)
-
-        // 2. Filter by Level = Error
-        store.selectedSubsystem = .all
-        store.selectedLevel = .error
-        let errorLogs = store.entries.filter { $0.resolvedLevel == .error }
-        #expect(errorLogs.count == 1)
-        #expect(errorLogs.first?.message.contains("Failed to persist") == true)
-
-        // 3. Filter by search keyword
-        store.searchText = "Blocked"
-        let searchLogs = store.entries.filter {
-            $0.message.localizedCaseInsensitiveContains(store.searchText)
-        }
-        #expect(searchLogs.count == 1)
-        #expect(searchLogs.first?.subsystem.contains("ESExtension") == true)
-    }
+    // MARK: - LogStore Grouping & Export Tests
 
     @Test("LogStore consecutive log grouping and text export formatting")
     @MainActor
@@ -248,7 +192,7 @@ struct ActivityAndLogStoreTests {
         )
 
         store.filteredEntries = [entry1, entry2, entry3]
-        let grouped = store.groupedEntries(within: 1.0)
+        let grouped = LogStore.groupEntries(store.filteredEntries, within: 1.0)
         #expect(grouped.count == 2)
         #expect(grouped.first?.count == 2)
         #expect(grouped.last?.count == 1)
@@ -264,12 +208,11 @@ extension ActivityAndLogStoreTests {
     @Test("LogStore groups interleaved repeating log pairs within time window")
     @MainActor
     func logStoreGroupsInterleavedRepeatingLogs() {
-        let store = LogStore()
         let now = Date()
         let msgA = "[CodeSignValidator] SecCodeCheckValidity failed for PID 6486 at /bin/rm"
         let msgB = "[AuthFile] SELF_PROT [UNLINK] DENY (Unauthorized): (Process: com.apple.rm)"
 
-        store.filteredEntries = [
+        let filteredEntries = [
             AppLogEntry(date: now, subsystem: "com.TranPhuong319.AppLocker.ESExtension",
                         category: "Security", level: .error, message: msgA),
             AppLogEntry(date: now.addingTimeInterval(0.05), subsystem: "com.TranPhuong319.AppLocker.ESExtension",
@@ -282,7 +225,7 @@ extension ActivityAndLogStoreTests {
                         category: "Security", level: .error, message: msgA)
         ]
 
-        let grouped = store.groupedEntries(within: 1.0)
+        let grouped = LogStore.groupEntries(filteredEntries, within: 1.0)
         #expect(grouped.count == 3)
         #expect(grouped[0].entry.message == msgA && grouped[0].count == 2)
         #expect(grouped[1].entry.message == msgB && grouped[1].count == 2)
@@ -316,7 +259,7 @@ extension ActivityAndLogStoreTests {
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
 
         let startTime = ContinuousClock.now
-        let grouped = store.groupedEntries(within: 1.0)
+        let grouped = LogStore.groupEntries(entries, within: 1.0)
         let afterGroup = ContinuousClock.now
         let exported = store.exportText(dateFormatter: formatter)
         let afterExport = ContinuousClock.now

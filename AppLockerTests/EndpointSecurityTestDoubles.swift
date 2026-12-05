@@ -265,12 +265,13 @@ extension AdversarialSecurityMatrixTests {
         #expect(EndpointSecurityTestSupport.callAllowConfigAccess(proxy: proxy1, pid: getpid()) == true)
         conn1.invalidate()
 
+        let uid = getuid()
         let disconnectDeadline = Date().addingTimeInterval(2.0)
-        while manager.processIDLock.withLock({ manager.authenticatedMainAppPID != nil }),
+        while manager.processIDLock.withLock({ manager.authenticatedMainAppsByUID[uid] != nil }),
               Date() < disconnectDeadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
-        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppPID } == nil)
+        #expect(manager.processIDLock.withLock { manager.authenticatedMainAppsByUID[uid] == nil })
         #expect(manager.isPendingVerification(pid: pidA) == true)
 
         let sink2 = MockESXPCNotificationSink()

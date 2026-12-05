@@ -25,51 +25,6 @@ enum AlertShow {
     }
 }
 
-@MainActor
-private struct IsolatedStateEnv {
-    let tempDir: URL
-    let defaultsSuiteName: String
-    let userDefaults: UserDefaults
-    let configStore: ConfigStore
-    let manager: LockES
-
-    func makeAppBundle(name: String, bundleID: String) throws -> URL {
-        let appURL = tempDir.appendingPathComponent("\(name).app", isDirectory: true)
-        let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
-        let macOSURL = contentsURL.appendingPathComponent("MacOS", isDirectory: true)
-        try FileManager.default.createDirectory(at: macOSURL, withIntermediateDirectories: true)
-
-        let infoPlist: [String: Any] = [
-            "CFBundleIdentifier": bundleID, "CFBundleExecutable": name, "CFBundleName": name
-        ]
-        let plistData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
-        try plistData.write(to: contentsURL.appendingPathComponent("Info.plist"))
-
-        let execURL = macOSURL.appendingPathComponent(name)
-        try Data("#!/bin/sh\n".utf8).write(to: execURL)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: execURL.path)
-        return appURL
-    }
-
-    func cleanup() {
-        userDefaults.removePersistentDomain(forName: defaultsSuiteName)
-        try? FileManager.default.removeItem(at: tempDir)
-    }
-
-    static func make() throws -> IsolatedStateEnv {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AppLockerPresentationTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let suiteName = "com.TranPhuong319.AppLocker.PresentationTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: defaults, uid: 501)
-        return IsolatedStateEnv(
-            tempDir: tempDir, defaultsSuiteName: suiteName, userDefaults: defaults,
-            configStore: store, manager: LockES(configStore: store)
-        )
-    }
-}
-
 @Suite("Presentation & User State Tests")
 @MainActor
 struct PresentationStateTests {
@@ -328,12 +283,12 @@ struct PresentationStateTests {
 struct SupportingStateTests {
 
     @Test("LockES policy setters persist to isolated ConfigStore and respect protection disabled")
-    func lockESPolicySettersAndPersistence() throws {
+    func lockESPolicySettersAndPersistence() async throws {
         let env = try IsolatedStateEnv.make()
         defer { env.cleanup() }
 
         let appURL = try env.makeAppBundle(name: "TargetApp", bundleID: "com.example.target")
-        env.manager.toggleLock(for: [appURL.path])
+        await env.manager.toggleLockAsync(for: [appURL.path])
         #expect(env.manager.isLocked(at: appURL.path) == true)
 
         env.manager.setProtectionDisabled(true)
@@ -350,6 +305,42 @@ struct SupportingStateTests {
         env.manager.removeApps(for: [appURL.path])
         #expect(env.manager.lockedApps.isEmpty)
         #expect(env.configStore.load().apps.isEmpty)
+    }
+
+    @Test("Stress: LockES.toggleLockAsync and AppState.refreshAppLists MainActor blocking with 30 app bundles")
+    func lockESToggleLockAndRefreshMainThreadStressMeasurement() async throws {
+        let env = try IsolatedStateEnv.make(prefix: "MainStress")
+        defer { env.cleanup() }
+
+        let appPaths = try (0..<30).map { idx in
+            try env.makeAppBundle(
+                name: "StressApp\(idx)",
+                bundleID: "com.stress.app\(idx)",
+                copyBinaryFrom: "/bin/sleep"
+            ).path
+        }
+        let state = AppState(manager: env.manager, isMock: true, installedAppsProvider: { [] })
+
+        let startTime = ContinuousClock.now
+        await env.manager.toggleLockAsync(for: appPaths)
+        let afterLock = ContinuousClock.now
+        state.refreshAppLists()
+        let afterRefresh = ContinuousClock.now
+
+        let lockDur = afterLock - startTime
+        let refreshDur = afterRefresh - afterLock
+        let lockMs = lockDur.components.seconds * 1000 + lockDur.components.attoseconds / 1_000_000_000_000_000
+        let refreshMs = refreshDur.components.seconds * 1000 + refreshDur.components.attoseconds / 1_000_000_000_000_000
+        Logfile.app.notice(
+            """
+            [StressBenchmark:MainActor] 30 signed bundles -> \
+            toggleLockAsync: \(lockMs, privacy: .public)ms, \
+            refreshAppLists(cachedName+noPreload): \(refreshMs, privacy: .public)ms
+            """
+        )
+
+        #expect(env.manager.lockedApps.count == 30)
+        #expect(state.lockedAppObjects.count == 30)
     }
 
     // MARK: - LogSelectionManager
