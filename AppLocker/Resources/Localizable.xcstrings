@@ -651,17 +651,6 @@
         }
       }
     },
-    "Cancelled by User" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đã huỷ bởi người dùng"
-          }
-        }
-      }
-    },
     "Category" : {
       "localizations" : {
         "vi" : {
@@ -1003,7 +992,14 @@
       }
     },
     "Could not move the application to /Applications automatically. Please move it manually to continue." : {
-
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể tự động di chuyển ứng dụng đến /Applications. Vui lòng di chuyển nó theo cách thủ công để tiếp tục."
+          }
+        }
+      }
     },
     "Could not reach the Beta update feed. Check your connection or try again later." : {
       "localizations" : {
@@ -2523,17 +2519,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Khoảng thời gian"
-          }
-        }
-      }
-    },
-    "Timed Out" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hết hạn xác thực"
           }
         }
       }
