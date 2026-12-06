@@ -38,7 +38,7 @@ struct ConfigStoreAndPolicyTests {
         let env = try makeIsolatedEnvironment()
         defer { env.cleanup() }
 
-        let testUID: uid_t = 501
+        let testUID = getuid()
         let store = ConfigStore(
             baseDirectoryURL: env.tempDir,
             userDefaults: env.userDefaults,
@@ -88,7 +88,7 @@ struct ConfigStoreAndPolicyTests {
 
     @Test("Legacy config.plist migration supports all 4 historical formats and deletes legacy file")
     func legacyConfigMigrationAllFourFormats() throws {
-        let testUID: uid_t = 501
+        let testUID = getuid()
         let sampleApp = LockedAppConfig(
             bundleID: "com.apple.calculator",
             path: "/System/Applications/Calculator.app",
@@ -146,7 +146,7 @@ struct ConfigStoreAndPolicyTests {
         let store = ConfigStore(
             baseDirectoryURL: env.tempDir,
             userDefaults: env.userDefaults,
-            uid: 501,
+            uid: getuid(),
             selfBundleID: "com.TranPhuong319.AppLocker",
             selfBundlePath: fakeSelfAppDir.path
         )

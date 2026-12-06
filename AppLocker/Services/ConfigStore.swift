@@ -98,7 +98,12 @@ final class ConfigStore: @unchecked Sendable {
         defer { ioLock.unlock() }
         migrateLegacyConfigIfNeeded()
 
-        guard let config = UserConfig.load(for: currentUID, baseDirectoryURL: baseDirectoryURL) else {
+        let verifyOwnership = (currentUID == getuid())
+        guard let config = UserConfig.load(
+            for: currentUID,
+            baseDirectoryURL: baseDirectoryURL,
+            verifyOwnership: verifyOwnership
+        ) else {
             return ConfigLoadResult(
                 apps: [:],
                 isDisabled: false,
@@ -156,6 +161,15 @@ final class ConfigStore: @unchecked Sendable {
             var dirStat = stat()
             guard lstat(userDirectoryURL.path, &dirStat) == 0,
                   (dirStat.st_mode & S_IFMT) == S_IFDIR else {
+                return false
+            }
+            if currentUID == getuid(), dirStat.st_uid != currentUID {
+                Logfile.policy.error(
+                    """
+                    [ConfigStore] Refusing save into directory not owned by UID \(self.currentUID, privacy: .public): \
+                    owner=\(dirStat.st_uid, privacy: .public)
+                    """
+                )
                 return false
             }
 

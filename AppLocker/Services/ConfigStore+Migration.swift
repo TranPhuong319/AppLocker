@@ -90,8 +90,12 @@ extension ConfigStore {
 
     func migrateLegacyConfigIfNeeded() {
         let legacyURL = baseDirectoryURL.appendingPathComponent("config.plist")
+        let allowedOwners: Set<uid_t>? = (currentUID == getuid()) ? [currentUID, 0] : nil
         guard !FileManager.default.fileExists(atPath: configURL.path),
-              let legacyData = UserConfig.readRegularNonSymlinkData(at: legacyURL) else {
+              let legacyData = UserConfig.readRegularNonSymlinkData(
+                  at: legacyURL,
+                  allowedFileOwnerUIDs: allowedOwners
+              ) else {
             return
         }
 
@@ -103,7 +107,7 @@ extension ConfigStore {
         var allSucceeded = true
 
         for (uidString, userConfig) in configsToMigrate {
-            guard let uid = uid_t(uidString), String(uid) == uidString else { continue }
+            guard let uid = uid_t(uidString), String(uid) == uidString, uid == currentUID else { continue }
             let targetURL = UserConfig.configURL(for: uid, baseDirectoryURL: baseDirectoryURL)
             ensureDirectoryExists(targetURL.deletingLastPathComponent(), permissions: 0o755)
             do {

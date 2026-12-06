@@ -102,6 +102,47 @@ struct SecurityAuditPoCTests {
         #expect(userPerms == 0o755)
     }
 
+    @Test("PoC 1F: Pre-seeded UID directory not owned by named UID is rejected by UserConfig and ESManager")
+    @MainActor
+    func poc1ForeignOwnedUidDirectoryRejected() throws {
+        let envDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppLockerSecPoC1F-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: envDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: envDir) }
+
+        let currentUID = getuid()
+        let victimUID: uid_t = (currentUID == 502) ? 501 : 502
+        let victimDir = envDir.appendingPathComponent(String(victimUID), isDirectory: true)
+        try FileManager.default.createDirectory(at: victimDir, withIntermediateDirectories: true)
+
+        let attackerApp = LockedAppConfig(
+            bundleID: "com.apple.Safari",
+            path: "/Applications/Safari.app",
+            name: "Safari",
+            cdhash: "11223344556677889900aabbccddeeff00112233"
+        )
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let attackerData = try encoder.encode(UserConfig(isDisabled: false, apps: [attackerApp]))
+        try attackerData.write(to: victimDir.appendingPathComponent("config.plist"), options: .atomic)
+
+        let legacyAttackerPlist = envDir.appendingPathComponent("config.plist")
+        try attackerData.write(to: legacyAttackerPlist, options: .atomic)
+        #expect(
+            UserConfig.readRegularNonSymlinkData(
+                at: legacyAttackerPlist,
+                allowedFileOwnerUIDs: [victimUID, 0]
+            ) == nil
+        )
+        #expect(UserConfig.load(for: victimUID, baseDirectoryURL: envDir) == nil)
+        #expect(UserConfig.loadAll(baseDirectoryURL: envDir)[victimUID] == nil)
+
+        let manager = ESManager(isTesting: true, baseConfigDirectoryURL: envDir)
+        manager.loadInitialConfigSync()
+        let loadedVictimRules = manager.stateLock.withLock { manager.lockedBundleIDs[victimUID] }
+        #expect(loadedVictimRules == nil)
+    }
+
     @Test("PoC 2: Cross-UID XPC fallback leakage and processPendingApps IDOR are blocked")
     func poc2CrossUidXpcLeakageAndProcessControlBlocked() throws {
         let (childB, tempDirB) = try EndpointSecurityTestSupport.spawnTemporarySleepProcess()
