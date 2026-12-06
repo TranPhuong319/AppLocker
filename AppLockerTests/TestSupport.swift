@@ -51,7 +51,7 @@ struct IsolatedStateEnv {
         try? FileManager.default.removeItem(at: tempDir)
     }
 
-    static func make(prefix: String = "AppLockerStateTests", uid: uid_t = 501) throws -> IsolatedStateEnv {
+    static func make(prefix: String = "AppLockerStateTests", uid: uid_t = getuid()) throws -> IsolatedStateEnv {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

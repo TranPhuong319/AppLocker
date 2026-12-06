@@ -63,15 +63,32 @@ extension UserConfig {
             .appendingPathComponent("config.plist")
     }
 
-    static func readRegularNonSymlinkData(at fileURL: URL) -> Data? {
-        var dirStat = stat()
+    static func readRegularNonSymlinkData(
+        at fileURL: URL,
+        expectedDirectoryOwnerUID: uid_t? = nil,
+        allowedFileOwnerUIDs: Set<uid_t>? = nil
+    ) -> Data? {
         let parentPath = fileURL.deletingLastPathComponent().path
-        guard lstat(parentPath, &dirStat) == 0,
+        let dirDescriptor = open(parentPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard dirDescriptor >= 0 else { return nil }
+        defer { close(dirDescriptor) }
+
+        var dirStat = stat()
+        guard fstat(dirDescriptor, &dirStat) == 0,
               (dirStat.st_mode & S_IFMT) == S_IFDIR else {
             return nil
         }
+        if let expectedDirectoryOwnerUID, dirStat.st_uid != expectedDirectoryOwnerUID {
+            Logfile.policy.error(
+                """
+                [Config] Rejecting directory not owned by UID \(expectedDirectoryOwnerUID, privacy: .public): \
+                owner=\(dirStat.st_uid, privacy: .public)
+                """
+            )
+            return nil
+        }
 
-        let fileDescriptor = open(fileURL.path, O_RDONLY | O_NOFOLLOW)
+        let fileDescriptor = openat(dirDescriptor, fileURL.lastPathComponent, O_RDONLY | O_NOFOLLOW)
         guard fileDescriptor >= 0 else { return nil }
         defer { close(fileDescriptor) }
 
@@ -80,12 +97,25 @@ extension UserConfig {
               (fileStat.st_mode & S_IFMT) == S_IFREG else {
             return nil
         }
+        if let allowedFileOwnerUIDs, !allowedFileOwnerUIDs.contains(fileStat.st_uid) {
+            Logfile.policy.error(
+                """
+                [Config] Rejecting config file owned by unexpected UID \(fileStat.st_uid, privacy: .public) \
+                at \(fileURL.path, privacy: .public)
+                """
+            )
+            return nil
+        }
 
         let handle = FileHandle(fileDescriptor: fileDescriptor, closeOnDealloc: false)
         return try? handle.readToEnd()
     }
 
-    static func load(for uid: uid_t, baseDirectoryURL: URL = UserConfig.baseDirectoryURL) -> UserConfig? {
+    static func load(
+        for uid: uid_t,
+        baseDirectoryURL: URL = UserConfig.baseDirectoryURL,
+        verifyOwnership: Bool = true
+    ) -> UserConfig? {
         var baseStat = stat()
         guard lstat(baseDirectoryURL.path, &baseStat) == 0,
               (baseStat.st_mode & S_IFMT) == S_IFDIR else {
@@ -93,7 +123,11 @@ extension UserConfig {
         }
 
         let fileURL = configURL(for: uid, baseDirectoryURL: baseDirectoryURL)
-        guard let data = readRegularNonSymlinkData(at: fileURL) else {
+        guard let data = readRegularNonSymlinkData(
+            at: fileURL,
+            expectedDirectoryOwnerUID: verifyOwnership ? uid : nil,
+            allowedFileOwnerUIDs: verifyOwnership ? [uid] : nil
+        ) else {
             return nil
         }
         let decoder = PropertyListDecoder()
@@ -106,7 +140,10 @@ extension UserConfig {
         return nil
     }
 
-    static func loadAll(baseDirectoryURL: URL = UserConfig.baseDirectoryURL) -> [uid_t: UserConfig] {
+    static func loadAll(
+        baseDirectoryURL: URL = UserConfig.baseDirectoryURL,
+        verifyOwnership: Bool = true
+    ) -> [uid_t: UserConfig] {
         var baseStat = stat()
         guard lstat(baseDirectoryURL.path, &baseStat) == 0,
               (baseStat.st_mode & S_IFMT) == S_IFDIR else {
@@ -126,7 +163,11 @@ extension UserConfig {
         for item in items {
             guard let uid = uid_t(item),
                   String(uid) == item,
-                  let config = load(for: uid, baseDirectoryURL: baseDirectoryURL) else { continue }
+                  let config = load(
+                      for: uid,
+                      baseDirectoryURL: baseDirectoryURL,
+                      verifyOwnership: verifyOwnership
+                  ) else { continue }
             result[uid] = config
         }
         return result

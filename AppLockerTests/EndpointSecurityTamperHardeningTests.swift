@@ -164,16 +164,17 @@ struct EndpointSecurityTamperHardeningTests {
 
     @Test("ESManager startConfigMonitoring reloads configs from customBaseConfigDirectoryURL")
     func configMonitoringReloadsFromCustomDirectory() throws {
+        let currentUID = getuid()
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppLockerMonitorTest-\(UUID().uuidString)", isDirectory: true)
-        let uidDir = tempDir.appendingPathComponent("501", isDirectory: true)
+        let uidDir = tempDir.appendingPathComponent(String(currentUID), isDirectory: true)
         try FileManager.default.createDirectory(at: uidDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let manager = ESManager(isTesting: true, baseConfigDirectoryURL: tempDir)
         manager.startConfigMonitoring()
 
-        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: .standard, uid: 501)
+        let store = ConfigStore(baseDirectoryURL: tempDir, userDefaults: .standard, uid: currentUID)
         let app = LockedAppConfig(
             bundleID: "com.test.hotreload",
             path: "/Applications/HotReload.app",
@@ -183,13 +184,14 @@ struct EndpointSecurityTamperHardeningTests {
         store.save(apps: [app.path: app], isDisabled: false)
 
         let deadline = Date().addingTimeInterval(2.0)
-        while manager.stateLock.withLock({ manager.lockedBundleIDs[501]?.contains("com.test.hotreload") != true }),
-              Date() < deadline {
+        while manager.stateLock.withLock({
+            manager.lockedBundleIDs[currentUID]?.contains("com.test.hotreload") != true
+        }), Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.02))
         }
 
         let isLoaded = manager.stateLock.withLock {
-            manager.lockedBundleIDs[501]?.contains("com.test.hotreload") == true
+            manager.lockedBundleIDs[currentUID]?.contains("com.test.hotreload") == true
         }
         #expect(isLoaded == true)
     }
