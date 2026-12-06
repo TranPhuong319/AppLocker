@@ -44,6 +44,10 @@
   - *Pattern A (Native Titlebar Optical Blur)*: For headers with scrollable content passing underneath, extend the scroll view to the window boundary (`.ignoresSafeArea(edges: .top)`) and configure `window.titlebarSeparatorStyle = .none`. macOS Window Server automatically renders hardware-accelerated optical blur over the scrolling content without line dividers or color bleeding.
   - *Pattern B (Clean Bound / Zero Collision)*: Use `VStack(spacing: 0) { headerView; ScrollView { ... }.clipped() }` to strictly confine the scrolling area below the header without content peeking into the titlebar or traffic lights.
 
+- **Accessory-to-Regular Activation & Post-`LAContext` Focus**:
+  - When showing a window from `.accessory` (`LSUIElement`), switch `WindowManager.activateRegularPolicy(for:)` and call `NSApp.activate()` **before** `makeKeyAndOrderFront(nil)`. Because Dock/WindowServer transitions `.accessory -> .regular` asynchronously, schedule a single `Task { @MainActor [weak window] in ... }` (~50ms) to re-assert `NSApp.activate()` + `makeKeyAndOrderFront(nil)` only if `!NSApp.isActive || !window.isKeyWindow` (preventing half-active windows that leave the previous app's menu bar on top).
+  - Keep `Shared/Security/AuthenticationManager.swift` pure `LocalAuthentication` (no `AppKit`/`NSWindow`). Reclaim window focus after `coreautha` dismissal in the UI controller (`SettingsWindowController.restoreFocusAfterAuthentication()`) via a lightweight `Task` re-check (~80ms) triggered only on success or explicit `LAError.userCancel` / `.authenticationFailed`.
+
 ---
 
 ## Modern UI State Management Rules

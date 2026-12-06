@@ -30,6 +30,8 @@
   - *AppKit `NSAlert` (`AlertShow`)*: Set `destructiveIndex` (`button.hasDestructiveAction = true`) and leave `defaultIndex: nil` per Apple macOS HIG so the destructive button stays red, `Cancel` stays neutral gray (not accent blue), and `Escape` (`"\u{1b}"`) works on localized cancel titles (never set `defaultIndex == cancelIndex`, which turns `Cancel` blue and overrides `"\u{1b}"`).
   - *Touch Bar (`NSButtonTouchBarItem`)*: `NSButtonTouchBarItem` has no `.destructive` role property; use `bezelColor: .systemRed` (never `.controlAccentColor`) for destructive Touch Bar buttons.
 - **Dialog Button Symmetry**: Group `[Cancel][Primary]` on the trailing edge for left-aligned sheets (`AddAppSheet`, `DeleteQueueSheet`, `MissingAppsSheet`). For centered onboarding windows (`WelcomeView`), use equal 50/50 full-width buttons aligned to content edges; for compact floating auth dialogs (`BatchAuthView`), keep symmetric leading/trailing equal-width corners.
+- **Non-Blocking Sheet Alerts & Confirmation Toggles (`macOS 26+`)**: When presenting a sheet confirmation from an async SwiftUI action (`Task { @MainActor in ... }`), use `AlertShow.showAsync` (`await alert.beginSheetModal(for:)` without `NSApp.runModal`) so Liquid Glass `NSSwitch` release animations are never frozen. Keep the `Toggle` getter bound to the real persisted state and use `isConfirmingDisable` + `.allowsHitTesting(!isConfirmingDisable)` solely to block re-entrant hits until confirmed.
+- **Equal-Width Sheet Buttons (`WindowLayout`)**: Let `.buttonStyle(.bordered)` provide native macOS bezel padding (do not add extra `.padding(.horizontal)` inside `equalWidthButtonLabel`), and update `syncEqualWidth` to the current max width (`width.wrappedValue = measured`) wrapped in `withAnimation(.snappy(duration: 0.22))` only after initial measurement (`width.wrappedValue != nil`).
 - **Self-Contained Modals**: Reserve sheets for atomic tasks (settings, adding items). Always provide explicit dismiss buttons (`Done` / `Cancel`) and discard prompts if modified.
 
 ---
@@ -42,6 +44,7 @@
   - When dynamic numbers change (counters, queue badges), apply `.contentTransition(.numericText(value: Double(count)))` with `.monospacedDigit()`.
 - **Restraint Over Clutter**:
   - Add discrete effects (`.bounce`, `.rotate`) only to acknowledge explicit user actions (enqueuing, refreshing). Never apply decorative micro-effects that distract from content or cause continuous CPU/GPU wakeups.
+  - Never replace `.symbolEffect(.rotate.byLayer)` with `.rotationEffect` on asymmetric SF Symbols (e.g. `arrow.clockwise`), as bounding-box center differs from the glyph's optical circle center and causes visible wobble.
 - **Deployment Target Symbol Verification (`macOS 14+`)**:
   - Verify every SF Symbol against `MACOSX_DEPLOYMENT_TARGET = 14.0` (e.g. via `CoreGlyphs.bundle/Contents/Resources/name_availability.plist`) before committing. Never use macOS 15+ symbols (`arrow.trianglehead.2.clockwise.rotate.90`, `document.on.document`, `text.page.slash`) without `#available(macOS 15.0, *)` fallbacks; prefer macOS 14-compatible equivalents (`arrow.triangle.2.circlepath`, `doc.on.doc`, `doc.text.magnifyingglass`).
 
