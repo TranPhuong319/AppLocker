@@ -19,6 +19,11 @@ on:
         options:
           - "false"
           - "true"
+      summary:
+        description: "Optional short summary appended to the GitHub Release title"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   Build:
@@ -145,14 +150,24 @@ jobs:
 
       - name: Setup Release Variables
         if: (github.event_name == 'push' && (github.ref_name == 'main' || startsWith(github.ref_name, 'release/'))) || github.event_name == 'workflow_dispatch'
+        env:
+          SUMMARY_INPUT: ${{ inputs.summary }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            echo "REL_TAG=v${VER}-beta" >> $GITHUB_ENV
+            REL_TAG="v${VER}-beta"
             echo "IS_PRE=true" >> $GITHUB_ENV
             printf "### Disclaimer:\n***This beta version is for testing only.***\nIt is not ready for daily use and we do not guarantee its usability.\n" > ReleaseNotes.md
           else
-            echo "REL_TAG=v${VER}" >> $GITHUB_ENV
+            REL_TAG="v${VER}"
             echo "IS_PRE=false" >> $GITHUB_ENV
+          fi
+          echo "REL_TAG=${REL_TAG}" >> $GITHUB_ENV
+
+          SUMMARY_CLEAN="$(printf '%s' "$SUMMARY_INPUT" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [[ -n "$SUMMARY_CLEAN" ]]; then
+            echo "REL_NAME=${REL_TAG}: ${SUMMARY_CLEAN}" >> $GITHUB_ENV
+          else
+            echo "REL_NAME=${REL_TAG}" >> $GITHUB_ENV
           fi
 
       - name: Generate Changelog
@@ -221,6 +236,7 @@ jobs:
           prerelease: ${{ env.IS_PRE }}
           bodyFile: ReleaseNotes.md
           artifacts: "./Artifacts/*"
+          name: ${{ env.REL_NAME }}
           tag: ${{ env.REL_TAG }}
           commit: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
