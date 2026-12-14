@@ -25,16 +25,8 @@ Carthage/Build/
 # VSCode
 .vscode/
 
-# Spec-Kit & AI Agents Configuration
+# AI Agents Configuration
 ! .agents/
-.agent/cache/
-.specify/cache/
-.specify/history/
-.specify/credentials/
-
-! .spec/
-! .agent/workflows/
-! .specify/templates/
 
 # Secrets & Environment
 .env
